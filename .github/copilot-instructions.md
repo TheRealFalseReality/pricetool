@@ -29,7 +29,7 @@ analysis_options.yaml # Dart linting configuration
 - **Local Storage**: `hive` + `hive_flutter` (typed boxes with manual adapters)
 - **Packages**: `url_launcher`, `uuid`, `intl`, `file_picker`, `file_saver`, `cupertino_icons`
 - **Linting**: `flutter_lints`
-- **Design**: Material 3 dark theme (teal accent `#00BFA5`, backgrounds `#0D1117` / `#161B22`)
+- **Design**: Material 3 dark theme built by `_buildDarkTheme()` (teal accent `kAccentColor` `#00BFA5`, surfaces `kBgColor` / `kSurfaceColor`). Desktop-first: `PageContainer` caps content width, and `MainNavigationPage` uses a `NavigationRail` at 900px+ wide and a `NavigationBar` below that. Use `ProductImage` for any product image URL.
 
 ## Architecture: Single-File Design
 
@@ -103,8 +103,8 @@ Changing settings, categories, printers, or store presets reprices every product
 
 | Page | Class | Description |
 |------|-------|-------------|
-| Navigation shell | `MainNavigationPage` | Bottom nav bar with 4 tabs |
-| Products list | `HomePage` | Search, product cards, quick-sale (+) button. Shows Etsy final price and net profit |
+| Navigation shell | `MainNavigationPage` | Side `NavigationRail` on wide windows, bottom `NavigationBar` on narrow ones; 4 tabs |
+| Products grid | `HomePage` | Search, category chips, responsive product card grid with image, quick-sale and Etsy link. Shows Etsy final price and net profit |
 | Statistics | `StatisticsPage` | Dashboard with totals, best/worst performers, fleet and Etsy preset summary |
 | Settings | `SettingsPage` | Electricity, hourly wage, printer fleet, store presets (including price rounding), backup/restore, CSV import |
 | Category editor | `CategoryEditPage` | Per-category filament, labor minutes, license, reprint buffer, shipping, profit, variation names, price caps |
