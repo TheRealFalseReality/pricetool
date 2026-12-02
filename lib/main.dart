@@ -5,6 +5,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
 import 'dart:convert';
+import 'dart:math' as math;
 import 'package:intl/intl.dart';
 
 // --- Platform Specific Packages for Backup/Restore ---
@@ -2478,7 +2479,7 @@ class _HomePageState extends State<HomePage> {
                     maxCrossAxisExtent: 320,
                     mainAxisSpacing: 16,
                     crossAxisSpacing: 16,
-                    childAspectRatio: 0.74,
+                    mainAxisExtent: 450,
                   ),
                   itemCount: filteredProducts.length,
                   itemBuilder: (context, index) => _buildProductCard(context, filteredProducts[index]),
@@ -2545,6 +2546,8 @@ class _HomePageState extends State<HomePage> {
                     const Spacer(),
                     Text(
                       'Sales ${product.totalSales} • Revenue \$${product.totalRevenue.toStringAsFixed(2)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12, color: kMutedText),
                     ),
                   ],
@@ -5241,6 +5244,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
             padding: const EdgeInsets.all(16.0),
             child: Column(
               children: [
+                if (_breakdowns.isNotEmpty) ...[
+                  _buildResultsCard(),
+                  const SizedBox(height: 16),
+                ],
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16.0),
@@ -5397,9 +5404,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
                 onPressed: _calculateAndSave,
               ),
             ),
-            const SizedBox(height: 20),
-            if (_breakdowns.isNotEmpty)
-              _buildResultsCard()
           ],
         ),
       );
@@ -5417,11 +5421,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
         padding: const EdgeInsets.symmetric(vertical: 16.0),
         child: Column(
           children: [
-            _buildTextField(dayController, 'Print Time (days)', isRequired: false),
+            _buildTextField(dayController, 'Print Time (days)', isRequired: false, onChanged: (_) => setState(_refreshBreakdown)),
             const SizedBox(height: 12),
-            _buildTextField(hourController, 'Print Time (hours)', isRequired: false),
+            _buildTextField(hourController, 'Print Time (hours)', isRequired: false, onChanged: (_) => setState(_refreshBreakdown)),
             const SizedBox(height: 12),
-            _buildTextField(gramController, 'Filament Used (grams)', isRequired: false),
+            _buildTextField(gramController, 'Filament Used (grams)', isRequired: false, onChanged: (_) => setState(_refreshBreakdown)),
           ],
         ),
       );
@@ -5470,7 +5474,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
   Widget _buildResultsCard() {
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(20),
+        padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -5479,7 +5483,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
                 Icon(Icons.receipt_long, color: Theme.of(context).colorScheme.primary),
                 const SizedBox(width: 12),
                 const Expanded(
-                  child: Text('Pricing Breakdown', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                  child: Text('Price overview', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
                 ),
                 if (_breakdowns.length > 1)
                   TextButton.icon(
@@ -5490,72 +5494,47 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
               ],
             ),
             const SizedBox(height: 8),
-            Text(
-              'Machine cost, then product cost, then each store. Final price is what you list. Final cost is what the sale costs you.',
-              style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-            ),
-            const Divider(height: 24),
+            const Text('Final prices per item · Select a variation for the full breakdown',
+                style: TextStyle(fontSize: 12, color: kMutedText)),
+            const SizedBox(height: 12),
             ..._breakdowns.entries.map((entry) {
-              final quote = entry.value.product;
               return Padding(
-                padding: const EdgeInsets.only(bottom: 16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
-                        ),
-                        IconButton(
-                          tooltip: 'Copy ${entry.key} quote',
-                          icon: const Icon(Icons.copy, size: 18),
-                          onPressed: () => _copyQuote(variation: entry.key),
-                        ),
-                      ],
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Material(
+                  color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  borderRadius: BorderRadius.circular(12),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => _showBreakdown(entry.key, entry.value),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(entry.key, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                                const SizedBox(height: 4),
+                                Wrap(
+                                  spacing: 20,
+                                  runSpacing: 4,
+                                  children: [
+                                    for (final store in entry.value.stores)
+                                      Text(
+                                        '${store.storeName}: ${_quoteMoney(store.finalPrice)}',
+                                        style: TextStyle(color: Theme.of(context).colorScheme.primary, fontWeight: FontWeight.bold),
+                                      ),
+                                  ],
+                                ),
+                              ],
+                            ),
+                          ),
+                          const Icon(Icons.chevron_right),
+                        ],
+                      ),
                     ),
-                    Text(formatPrintTime(quote.hours), style: TextStyle(fontSize: 12, color: Colors.grey[500])),
-                    const SizedBox(height: 6),
-                    _moneyLine('Power', quote.powerCost),
-                    _moneyLine('Machine wear', quote.wearCost),
-                    _moneyLine('Machine cost', quote.machineCost, emphasis: true),
-                    _moneyLine('Filament', quote.filamentCost),
-                    _moneyLine('Labor', quote.laborCost),
-                    _moneyLine('License share', quote.licenseShare),
-                    _moneyLine('Reprint buffer', quote.reprintBuffer),
-                    _moneyLine('Product cost', quote.productCost, emphasis: true),
-                    ...entry.value.stores.map((store) {
-                      final adjusted = (store.finalPrice - store.preAdjustmentPrice).abs() >= 0.5;
-                      return Padding(
-                        padding: const EdgeInsets.only(top: 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(store.storeName, style: TextStyle(fontWeight: FontWeight.w600, color: Theme.of(context).colorScheme.primary)),
-                            _moneyLine('Listing fee', store.listingFee),
-                            _moneyLine('Payment fixed', store.paymentFixed),
-                            _moneyLine('Etsy Plus / order', store.etsyPlusPerOrder),
-                            _moneyLine('Variable fees', store.variableFees),
-                            _moneyLine('Return allowance', store.returnAllowance),
-                            _moneyLine(
-                              store.shippingAbsorbed ? 'Shipping baked in' : 'Shipping not included',
-                              store.absorbedShipping,
-                            ),
-                            _moneyLine('Store cost', store.storeCost, emphasis: true),
-                            _moneyLine('Final cost', store.finalCost, emphasis: true),
-                            _moneyLine('Net profit', store.netProfit, emphasis: true, color: Colors.greenAccent),
-                            Padding(
-                              padding: const EdgeInsets.only(top: 4),
-                              child: Text(
-                                'Final price \$${store.finalPrice.toStringAsFixed(2)}${adjusted ? ' (was \$${store.preAdjustmentPrice.toStringAsFixed(2)})' : ''}',
-                                style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    }),
-                  ],
+                  ),
                 ),
               );
             }),
@@ -5564,6 +5543,152 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
       ),
     );
   }
+
+  void _showBreakdown(String name, VariationBreakdown breakdown) {
+    final quote = breakdown.product;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('$name · Pricing breakdown'),
+        content: SizedBox(
+          width: 520,
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text('${formatPrintTime(quote.hours)} · Per item', style: const TextStyle(color: kMutedText)),
+                const SizedBox(height: 12),
+                _moneyLine('Power', quote.powerCost),
+                _moneyLine('Machine wear', quote.wearCost),
+                _moneyLine('Machine cost', quote.machineCost, emphasis: true),
+                _moneyLine('Filament', quote.filamentCost),
+                _moneyLine('Labor', quote.laborCost),
+                _moneyLine('License share', quote.licenseShare),
+                _moneyLine('Reprint buffer', quote.reprintBuffer),
+                _moneyLine('Product cost', quote.productCost, emphasis: true),
+                for (final store in breakdown.stores) ...[
+                  const Divider(height: 28),
+                  Text('${store.storeName} · ${_quoteMoney(store.finalPrice)}',
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.primary)),
+                  if ((store.finalPrice - store.preAdjustmentPrice).abs() >= 0.5)
+                    Text('Before adjustment: ${_quoteMoney(store.preAdjustmentPrice)}'),
+                  const SizedBox(height: 12),
+                  _CostPieChart(productCost: quote.productCost, store: store),
+                  const SizedBox(height: 12),
+                  _moneyLine('Listing fee', store.listingFee),
+                  _moneyLine('Payment fixed', store.paymentFixed),
+                  _moneyLine('Etsy Plus / order', store.etsyPlusPerOrder),
+                  _moneyLine('Variable fees', store.variableFees),
+                  _moneyLine('Return allowance', store.returnAllowance),
+                  _moneyLine(store.shippingAbsorbed ? 'Shipping baked in' : 'Shipping not included', store.absorbedShipping),
+                  _moneyLine('Store cost', store.storeCost, emphasis: true),
+                  _moneyLine('Final cost', store.finalCost, emphasis: true),
+                  _moneyLine('Net profit', store.netProfit, emphasis: true, color: store.netProfit < 0 ? Colors.redAccent : Colors.greenAccent),
+                ],
+              ],
+            ),
+          ),
+        ),
+        actions: [
+          TextButton.icon(
+            onPressed: () => _copyQuote(variation: name),
+            icon: const Icon(Icons.copy, size: 18),
+            label: const Text('Copy quote'),
+          ),
+          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Close')),
+        ],
+      ),
+    );
+  }
+}
+
+class _CostPieChart extends StatelessWidget {
+  final double productCost;
+  final StorePriceQuote store;
+
+  const _CostPieChart({required this.productCost, required this.store});
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = <(String, double, Color)>[
+      ('Product cost', productCost, Colors.tealAccent),
+      ('Store fees', store.listingFee + store.paymentFixed + store.etsyPlusPerOrder + store.variableFees, Colors.lightBlueAccent),
+      ('Returns', store.returnAllowance, Colors.amberAccent),
+      ('Shipping', store.absorbedShipping, Colors.deepPurpleAccent),
+      ('Net profit', store.netProfit, Colors.greenAccent),
+    ];
+    final values = parts.map((part) => part.$2.isFinite && part.$2 > 0 ? part.$2 : 0.0).toList();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 20,
+          runSpacing: 12,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            SizedBox(
+              width: 120,
+              height: 120,
+              child: CustomPaint(
+                painter: _CostPiePainter(values, parts.map((part) => part.$3).toList()),
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final part in parts)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(width: 10, height: 10, color: part.$3),
+                        const SizedBox(width: 8),
+                        Text('${part.$1}: ${_quoteMoney(part.$2)}'),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ),
+        if (parts.any((part) => part.$2 < 0))
+          const Padding(
+            padding: EdgeInsets.only(top: 8),
+            child: Text('Chart shows positive amounts only; negative amounts are shown in the legend.',
+                style: TextStyle(fontSize: 12, color: kMutedText)),
+          ),
+      ],
+    );
+  }
+}
+
+class _CostPiePainter extends CustomPainter {
+  final List<double> values;
+  final List<Color> colors;
+
+  const _CostPiePainter(this.values, this.colors);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final total = values.fold<double>(0, (sum, value) => sum + value);
+    final rect = Offset.zero & size;
+    if (total <= 0 || !total.isFinite) {
+      canvas.drawOval(rect, Paint()..color = kSurfaceColor);
+      return;
+    }
+    var start = -math.pi / 2;
+    for (var i = 0; i < values.length; i++) {
+      final sweep = values[i] / total * 2 * math.pi;
+      canvas.drawArc(rect, start, sweep, true, Paint()..color = colors[i]);
+      start += sweep;
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _CostPiePainter oldDelegate) => true;
 }
 
 // --- Spreadsheet View Page ---
