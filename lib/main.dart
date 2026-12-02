@@ -2397,7 +2397,7 @@ class _HomePageState extends State<HomePage> {
                             _selectedCategoryId = null;
                           });
                         },
-                        selectedColor: Theme.of(context).colorScheme.primary.withOpacity(0.3),
+                        selectedColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
                         checkmarkColor: Theme.of(context).colorScheme.primary,
                       ),
                     ),
@@ -2414,11 +2414,11 @@ class _HomePageState extends State<HomePage> {
                               _selectedCategoryId = selected ? category.id : null;
                             });
                           },
-                          selectedColor: Theme.of(context).colorScheme.primary.withOpacity(0.3),
+                          selectedColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
                           checkmarkColor: Theme.of(context).colorScheme.primary,
                         ),
                       );
-                    }).toList(),
+                    }),
                   ],
                 ),
               );
@@ -2978,7 +2978,7 @@ class StatisticsPage extends StatelessWidget {
                       child: Row(
                         children: [
                           CircleAvatar(
-                            backgroundColor: Colors.purple.withOpacity(0.2),
+                            backgroundColor: Colors.purple.withValues(alpha: 0.2),
                             child: const Icon(Icons.calculate, color: Colors.purple),
                           ),
                           const SizedBox(width: 16),
@@ -3022,7 +3022,7 @@ class StatisticsPage extends StatelessWidget {
                       child: Row(
                         children: [
                           CircleAvatar(
-                            backgroundColor: Colors.blue.withOpacity(0.2),
+                            backgroundColor: Colors.blue.withValues(alpha: 0.2),
                             child: const Icon(Icons.timeline, color: Colors.blue),
                           ),
                           const SizedBox(width: 16),
@@ -3124,7 +3124,7 @@ class _FinancialRow extends StatelessWidget {
     return Row(
       children: [
         CircleAvatar(
-          backgroundColor: color.withOpacity(0.2),
+          backgroundColor: color.withValues(alpha: 0.2),
           child: Icon(icon, color: color, size: 20),
         ),
         const SizedBox(width: 16),
@@ -3313,7 +3313,7 @@ class _BulkDiscountCalculatorState extends State<BulkDiscountCalculator> {
               ),
               const SizedBox(height: 20),
               Card(
-                color: Colors.purple.withOpacity(0.1),
+                color: Colors.purple.withValues(alpha: 0.1),
                 child: Padding(
                   padding: const EdgeInsets.all(16.0),
                   child: Row(
@@ -3480,7 +3480,7 @@ class ProfitMarginAnalyzer extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Card(
-                  color: Colors.blue.withOpacity(0.1),
+                  color: Colors.blue.withValues(alpha: 0.1),
                   child: Padding(
                     padding: const EdgeInsets.all(16.0),
                     child: Row(
@@ -3548,7 +3548,7 @@ class ProfitMarginAnalyzer extends StatelessWidget {
                                   vertical: 6,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: color.withOpacity(0.2),
+                                  color: color.withValues(alpha: 0.2),
                                   borderRadius: BorderRadius.circular(8),
                                 ),
                                 child: Text(
@@ -3599,7 +3599,7 @@ class ProfitMarginAnalyzer extends StatelessWidget {
                       ),
                     ),
                   );
-                }).toList(),
+                }),
               ],
             ),
           );
@@ -4194,10 +4194,10 @@ class _SettingsPageState extends State<SettingsPage> {
                           final productCount = state.products.where((p) => p.categoryId == category.id).length;
                           return Card(
                             margin: const EdgeInsets.only(bottom: 8),
-                            color: Theme.of(context).colorScheme.surface.withOpacity(0.5),
+                            color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.5),
                             child: ListTile(
                               leading: CircleAvatar(
-                                backgroundColor: Theme.of(context).colorScheme.primary.withOpacity(0.2),
+                                backgroundColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
                                 child: Icon(
                                   Icons.widgets,
                                   color: Theme.of(context).colorScheme.primary,
@@ -4212,7 +4212,7 @@ class _SettingsPageState extends State<SettingsPage> {
                               onTap: () => _editCategory(category),
                             ),
                           );
-                        }).toList(),
+                        }),
                       ],
                     ),
                   ),
@@ -4357,7 +4357,7 @@ class _SettingsPageState extends State<SettingsPage> {
             const SizedBox(height: 12),
             ..._printers.map((printer) => Card(
               margin: const EdgeInsets.only(bottom: 8),
-              color: Theme.of(context).colorScheme.surface.withOpacity(0.5),
+              color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.5),
               child: Padding(
                 padding: const EdgeInsets.all(12),
                 child: Column(
@@ -4430,7 +4430,7 @@ class _SettingsPageState extends State<SettingsPage> {
     final locked = store.id == StorePreset.etsyId || _stores.length <= 1;
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
-      color: Theme.of(context).colorScheme.surface.withOpacity(0.5),
+      color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.5),
       child: ExpansionTile(
         title: Text(store.name.text.isEmpty ? 'Store' : store.name.text, style: const TextStyle(fontWeight: FontWeight.bold)),
         subtitle: Text(store.id == StorePreset.etsyId ? 'Etsy preset' : 'Custom store'),
@@ -4474,7 +4474,7 @@ class _SettingsPageState extends State<SettingsPage> {
           _draftNumber(store.returnRatePct, 'Return allowance (%)'),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
-            value: store.priceRounding,
+            initialValue: store.priceRounding,
             decoration: const InputDecoration(labelText: 'Price rounding', border: OutlineInputBorder()),
             items: StorePreset.roundingLabels.entries
                 .map((entry) => DropdownMenuItem<String>(value: entry.key, child: Text(entry.value)))
@@ -4541,8 +4541,12 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
   @override
   void dispose() {
     _nameController.dispose();
-    _controllers.values.forEach((controller) => controller.dispose());
-    for (final c in _sizeNameControllers) c.dispose();
+    for (var controller in _controllers.values) {
+      controller.dispose();
+    }
+    for (final c in _sizeNameControllers) {
+      c.dispose();
+    }
     super.dispose();
   }
 
@@ -5046,9 +5050,15 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
     _imageUrlController.dispose();
     _listingUrlController.dispose();
     _passThroughController.dispose();
-    for (final c in _sizeDayControllers) c.dispose();
-    for (final c in _sizeHourControllers) c.dispose();
-    for (final c in _sizeGramControllers) c.dispose();
+    for (final c in _sizeDayControllers) {
+      c.dispose();
+    }
+    for (final c in _sizeHourControllers) {
+      c.dispose();
+    }
+    for (final c in _sizeGramControllers) {
+      c.dispose();
+    }
     super.dispose();
   }
   
@@ -5276,7 +5286,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
                           _buildTextField(_nameController, 'Product Name'),
                           const SizedBox(height: 12),
                           DropdownButtonFormField<String>(
-                            value: _selectedCategoryId,
+                            initialValue: _selectedCategoryId,
                             decoration: const InputDecoration(
                               labelText: 'Category',
                               border: OutlineInputBorder(),
@@ -6032,7 +6042,7 @@ class _SpreadsheetPageState extends State<SpreadsheetPage> {
                         _catField(_catCtrl(cat.id, 'smallPriceCap', cat.smallPriceCap)),
                       ],
                     ),
-                  )).toList(),
+                  )),
                 ],
               ),
             ),
