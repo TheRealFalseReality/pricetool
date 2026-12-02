@@ -2,7 +2,7 @@
 
 ## Project Overview
 
-**pricetool** is a Flutter web application that calculates optimal pricing for Etsy products (primarily 3D-printed items). It tracks product variations (Small, Medium, Large), computes Etsy fees and profit margins, provides a statistics dashboard, and supports sales tracking with CSV import from Etsy order history.
+**pricetool** is a Flutter web application that calculates optimal pricing for 3D-printed products. Each product belongs to a category and has its own variations. Cost is layered: machine cost, then product cost, then store-preset costs. The result is a final price and a final cost per store. Lists show the Etsy store's final price and net profit. The app also provides a statistics dashboard and sales tracking with CSV import from Etsy order history.
 
 The app is deployed as a static web site to GitHub Pages via the `.github/workflows/deploy.yml` workflow.
 
@@ -10,7 +10,7 @@ The app is deployed as a static web site to GitHub Pages via the `.github/workfl
 
 ```
 lib/
-  main.dart          # Entire application in one file (~3850 lines)
+  main.dart          # Entire application in one file
 web/
   index.html         # Flutter web entry point
   manifest.json
@@ -35,51 +35,81 @@ analysis_options.yaml # Dart linting configuration
 
 All application code lives in `lib/main.dart`. The file is structured in clearly labeled sections:
 
-1. **Part 1 – Data Models** (HiveObjects): `Category`, `ProductVariation`, `Product`, `Settings`
-2. **Part 2 – Hive Type Adapters**: Manual adapters (`CategoryAdapter`, `ProductAdapter`, etc.)
+1. **Part 1 – Data Models** (HiveObjects): `Category`, `ProductVariation`, `Product`, `Settings`, `Printer`, `StorePreset`
+2. **Part 2 – Hive Type Adapters**: Manual adapters (`CategoryAdapter`, `ProductAdapter`, `PrinterAdapter`, `StorePresetAdapter`, etc.)
 3. **Part 3 – State Management (BLoC)**: `DataEvent` subclasses, `DataState`, `DataBloc`
-4. **UI – Pages and Widgets**: `MyApp`, `MainNavigationPage`, `HomePage`, `StatisticsPage`, `SettingsPage`, `CategoryEditPage`, `ProductDetailPage`, and helper widgets
+4. **Part 3.5 – Pricing**: `quoteProductCost`, `solveVariation`, `computeProductPricing`
+5. **UI – Pages and Widgets**: `MyApp`, `MainNavigationPage`, `HomePage`, `StatisticsPage`, `SettingsPage`, `CategoryEditPage`, `ProductDetailPage`, and helper widgets
 
 When adding new features, follow this same file layout. Do **not** split code into multiple files unless the single-file constraint is explicitly relaxed.
 
 ## Data Models
 
 ### `Product` (HiveType 0)
-- `id`, `name`, `imageUrl`, `etsyUrl`, `categoryId`
-- `smallVariation`, `mediumVariation`, `largeVariation` (required `ProductVariation`)
+- `id`, `name`, `imageUrl`, `listingUrl`, `categoryId`
+- `smallVariation`, `mediumVariation`, `largeVariation` (required `ProductVariation`; legacy copies of the first variations)
 - `smallMulticolorVariation`, `mediumMulticolorVariation`, `largeMulticolorVariation` (optional)
+- `additionalVariations` / `additionalVariationNames` (category-defined variations; preferred over legacy sizes)
 - `totalSales` (int, default 0), `totalRevenue` (double, default 0.0)
+- `runOffsiteAds` (bool, default true), `shippingPassThroughPct` (double, default 100)
 
 ### `ProductVariation` (HiveType 2)
-- `printTimeHours`, `filamentGrams`, `etsyPrice`, `profit`, `originalPrice` (doubles)
-- `numberOfModels` (int, for multicolor batch pricing, default 1)
+- `printTimeHours` (total hours; UI enters days + hours), `filamentGrams`, `etsyPrice`, `profit`, `originalPrice`
+- `numberOfModels` (int, multicolor batch pricing, default 1)
+- `pricesByStore` / `costsByStore` (final price and final cost per store preset)
 
 ### `Category` (HiveType 3)
-Per-category cost settings: `filamentCostPerKg` (default 17.50), `laborCost` (3.00), `licenseFee` (2.00), `shippingCost` (2.00), `profitMargin` (40.0%). Advanced pricing fields (all default 0): `avoidanceZoneMin`/`Max`/`Threshold` (price range to avoid crossing), `smallPriceCap` (max price for small variation), `minGapSmallMedium`/`minGapMediumLarge` (minimum price gaps between sizes), `multicolorSmallPriceCap`/`multicolorSmallPriceMin` (caps for multicolor variant pricing).
+Per-category product-cost settings: `filamentCostPerKg` (default 17.50), `laborMinutes` (default 15, priced at the global hourly wage), `licensePerYear` (default $150) ÷ `licenseUnitsPerYear` (default 50 models sold) = license per model, `reprintBufferPct` (default 4), `shippingCost` (2.00, estimate only), `profitMargin` (default 50, the profit as a percent of the final price, 0–80). Advanced fields: first-variation price cap and the multicolor cap and minimum. `variationSizeNames` is the ordered variation list. Do not rename that Hive field. Avoidance zones and variation gaps were removed; their Hive field ids (7–12) are no longer read or written.
 
-### `Settings` (HiveType 1 via adapter)
-Global Etsy settings: `electricityCostKwh` (0.15), `etsyFeesPercent` (9.5), `etsyListingFee` (0.20).
+### `Settings` (HiveType 1)
+Pricing uses `electricityCostKwh` (0.15) and `hourlyWage` (26, Hive field 5). Legacy Hive fields 1–4 (`etsyFeesPercent`, `etsyListingFee`, `averagePowerWatts`, `reprintBufferPct`) are no longer read or written.
+
+### `Printer` (HiveType 4)
+`id`, `name`, `watts`, `wearPerHour` (default 0.35). Seed fleet: Qidi Q2 260W, Qidi Max4 #1 350W, Qidi Max4 #2 350W, Ender 3 Pro (Sprite) 145W. Pricing uses the fleet average. At least one printer must remain. No per-product printer picker.
+
+### `StorePreset` (HiveType 5)
+Seed id `etsy`, name `Etsy`: listing $0.20, item transaction 6.5%, shipping transaction 6.5% (saved, not charged again when shipping is inside the item price), payment 3% + $0.25, offsite ads 3%, Etsy Plus on at $10/mo and 3 orders/day, free shipping on at $35, return allowance 3%, `priceRounding` `evenDollar` (even whole dollars). Other options: `endNine` (x.99), `endZero` (any whole dollar), `none` (cents). Do not delete the Etsy preset or the last store. Adding another store stores and shows its price and cost on the product breakdown.
+
+## Pricing
+
+Machine cost → product cost → store costs = final cost. Also return a final price per store.
+
+- Machine cost = power (hours × average watts / 1000 × $/kWh) + wear (hours × average wear).
+- Labor = hourly wage × category labor minutes / 60. License share = category license per year ÷ models per year.
+- Product cost = machine cost + filament + labor + license share + reprint buffer. Reprint = (filament + power + wear) × category reprint %.
+- Store cost = listing + payment fixed + Etsy Plus per order (if enabled) + variable fees on the posted price (item transaction + payment % + ads % if the product toggle is on) + return allowance + absorbed shipping. Return allowance = (product cost + absorbed shipping) × return %.
+- Profit is a share of the final price: `profitMargin` = net profit ÷ final price. The price is solved in closed form: P × (1 − v − m) = (C + S) × (1 + r) + F, where v is the variable fee rate, m the profit share, C product cost, S absorbed shipping, r return rate, and F fixed per-sale fees. The denominator is floored at 0.05.
+- Absorbed shipping only when that store's free-shipping toggle is on and the pre-shipping price is at or above the threshold: category shipping × product pass-through %. Below the threshold, or if free shipping is off, shipping is not in the item price or the final cost.
+- Final price = the store's rounding mode, then per-store cap rules. Variable fees are recomputed from the posted price.
+- `etsyPrice` / `profit` store the Etsy final price and net profit (final price − final cost).
+- Print time UI is days + hours. Total hours = days × 24 + hours, stored in `printTimeHours`.
+- One shared quote (`computeProductPricing`) is used by product save, recalculate-all, and settings/category/fleet/store updates. Do not duplicate the fee math in a page.
+- `buildVariationQuoteText` produces the plain-text quote; the product page copies one variation or the whole product.
 
 ## BLoC Events
 
 ```dart
 LoadData, AddProduct, UpdateProduct, DeleteProduct,
 UpdateSettings, AddCategory, UpdateCategory, DeleteCategory,
-RestoreData, IncrementSales
+RestoreData, IncrementSales, RecalculateAllPrices,
+SavePrinters, SaveStorePresets, SaveGlobalPricing
 ```
 
-State: `DataState(products: List<Product>, settings: Settings, categories: List<Category>)`
+State: `DataState(products, settings, categories, printers, storePresets)`
+
+Changing settings, categories, printers, or store presets reprices every product. Backup and restore include `printers` and `storePresets`. Missing keys re-seed the defaults.
 
 ## Key UI Pages
 
 | Page | Class | Description |
 |------|-------|-------------|
-| Navigation shell | `MainNavigationPage` | Bottom nav bar with 3 tabs |
-| Products list | `HomePage` | Search, product cards, quick-sale (+) button |
-| Statistics | `StatisticsPage` | Dashboard with totals, best/worst performers |
-| Settings | `SettingsPage` | Global costs, backup/restore, CSV import |
-| Category editor | `CategoryEditPage` | Per-category cost configuration |
-| Product editor | `ProductDetailPage` | Tabbed form (Small/Medium/Large + multicolor), pricing calculator |
+| Navigation shell | `MainNavigationPage` | Bottom nav bar with 4 tabs |
+| Products list | `HomePage` | Search, product cards, quick-sale (+) button. Shows Etsy final price and net profit |
+| Statistics | `StatisticsPage` | Dashboard with totals, best/worst performers, fleet and Etsy preset summary |
+| Settings | `SettingsPage` | Electricity, hourly wage, printer fleet, store presets (including price rounding), backup/restore, CSV import |
+| Category editor | `CategoryEditPage` | Per-category filament, labor minutes, license, reprint buffer, shipping, profit, variation names, price caps |
+| Product editor | `ProductDetailPage` | Variations as days + hours, ads toggle, shipping pass-through, layered breakdown |
+| Spreadsheet | `SpreadsheetPage` | Category rates plus electricity and hourly wage; recalculates every store |
 
 ## Common Development Commands
 
@@ -96,7 +126,8 @@ flutter run -d chrome
 # Build for web production
 flutter build web --release --base-href /pricetool/
 
-# No automated tests exist yet (no test/ directory)
+# Pricing quote tests
+flutter test test/pricing_test.dart
 ```
 
 ## CI/CD Pipeline

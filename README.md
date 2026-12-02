@@ -9,6 +9,9 @@ A modern Flutter application for calculating optimal pricing for Etsy products w
 - Account for filament costs, electricity, labor, licensing, and shipping
 - Automatic Etsy fee calculations
 - Target profit margin settings
+- Baked-in shipping covers shipping, its store fees, and its return allowance
+  without adding a profit margin to those amounts. Rounding and price caps can
+  affect the actual profit.
 - Sale price previews (15% and 25% off)
 
 ### 📊 Statistics Dashboard
@@ -49,6 +52,9 @@ For web deployment:
 ```bash
 flutter build web
 ```
+
+After updating the pricing calculation, use **Spreadsheet → Apply Changes &
+Recalculate All Prices** to update existing saved products.
 
 ## Technologies Used
 - Flutter & Dart
