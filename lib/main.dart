@@ -5027,7 +5027,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
     _nameController = TextEditingController(text: widget.product?.name ?? '');
     _imageUrlController = TextEditingController(text: widget.product?.imageUrl ?? '');
     _listingUrlController = TextEditingController(text: widget.product?.listingUrl ?? '');
-    _runOffsiteAds = widget.product?.runOffsiteAds ?? true;
+    _runOffsiteAds = widget.product?.runOffsiteAds ?? false;
     _passThroughController = TextEditingController(
       text: _trimNumber(widget.product?.shippingPassThroughPct ?? 100),
     );
