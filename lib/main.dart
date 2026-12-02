@@ -5244,10 +5244,14 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
             padding: const EdgeInsets.all(16.0),
             child: Column(
               children: [
-                if (_breakdowns.isNotEmpty) ...[
-                  _buildResultsCard(),
-                  const SizedBox(height: 16),
-                ],
+                Column(
+                  children: [
+                    if (_breakdowns.isNotEmpty) ...[
+                      _buildResultsCard(),
+                      const SizedBox(height: 16),
+                    ],
+                  ],
+                ),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16.0),
