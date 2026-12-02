@@ -10,7 +10,6 @@ import 'package:intl/intl.dart';
 // --- Platform Specific Packages for Backup/Restore ---
 import 'package:file_picker/file_picker.dart';
 import 'package:file_saver/file_saver.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
 
 
 // --- Part 1: Database Models ---
@@ -1482,10 +1481,9 @@ StorePriceQuote _feesAtPosted({
   );
 }
 
-/// Solves the store price for a target profit share of the price.
-/// Net profit = P − (C + S)(1 + r) − F − v·P, and we want net profit = m·P, so
-/// P = ((C + S)(1 + r) + F) / (1 − v − m). C is product cost, S absorbed
-/// shipping, r return rate, F fixed per-sale fees, v variable fee rate.
+/// Solves the product price for the target margin, then adds shipping at cost.
+/// Shipping also covers its variable fees and return allowance, but earns no
+/// target profit. Rounding and caps can change the resulting margin.
 StorePriceQuote _quoteStoreBatch({
   required ProductCostQuote product,
   required StorePreset store,
@@ -1499,8 +1497,9 @@ StorePriceQuote _quoteStoreBatch({
   var denom = 1 - variable - category.profitMargin / 100;
   if (denom < 0.05) denom = 0.05;
 
+  final productPrice = (product.productCost * (1 + returnRate) + fixed) / denom;
   double priceFor(double absorbed) =>
-      ((product.productCost + absorbed) * (1 + returnRate) + fixed) / denom;
+      productPrice + absorbed * (1 + returnRate) / (1 - variable);
 
   final passThrough = shippingPassThroughPct < 0 ? 0.0 : shippingPassThroughPct;
   final candidate = category.shippingCost * (passThrough / 100);
@@ -1722,7 +1721,7 @@ String buildVariationQuoteText({
       )
       ..writeln(
         'Estimated Net Profit: ${_quoteMoney(quote.netProfit)}/ea '
-        '(${_quoteMoney(quote.netProfit * models)} batch) | Margin: ${margin.toStringAsFixed(1)}%',
+        '(${_quoteMoney(quote.netProfit * models)} batch) | Margin of final price: ${margin.toStringAsFixed(1)}%',
       );
   }
   return buffer.toString().trimRight();
@@ -2409,12 +2408,6 @@ class _HomePageState extends State<HomePage> {
 class StatisticsPage extends StatelessWidget {
   const StatisticsPage({super.key});
 
-  void _addVariationToStats(ProductVariation? variation, 
-      {required double Function() onAdd}) {
-    if (variation != null && variation.etsyPrice > 0) {
-      onAdd();
-    }
-  }
 
   Map<String, dynamic> _calculateStatistics(DataState state) {
     if (state.products.isEmpty) {
@@ -4036,7 +4029,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 category.name,
                                 style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
-                              subtitle: Text('$productCount products • Profit: ${category.profitMargin.toStringAsFixed(1)}% of price'),
+                              subtitle: Text('$productCount products • Profit: ${category.profitMargin.toStringAsFixed(1)}% of price excluding shipping'),
                               trailing: const Icon(Icons.edit),
                               onTap: () => _editCategory(category),
                             ),
@@ -4540,7 +4533,7 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
                     _buildTextField('licenseUnitsPerYear', 'Models Sold per Year'),
                     _buildTextField('reprintBufferPct', 'Reprint Buffer (%)'),
                     _buildTextField('shippingCost', 'Shipping & Packaging (\$)'),
-                    _buildTextField('profitMargin', 'Profit (% of final price, 0–80)'),
+                    _buildTextField('profitMargin', 'Profit (% of price excluding shipping, 0–80)'),
                   ],
                 ),
               ),
@@ -4893,7 +4886,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
     final days = double.tryParse(_sizeDayControllers[index].text) ?? 0;
     final hours = double.tryParse(_sizeHourControllers[index].text) ?? 0;
     final total = (days < 0 ? 0 : days) * 24 + (hours < 0 ? 0 : hours);
-    return total < 0 ? 0 : total;
+    return total < 0 ? 0.0 : total.toDouble();
   }
 
   Map<String, VariationBreakdown> _breakdownsFor(Product product) {
@@ -4901,7 +4894,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
     if (state.categories.isEmpty) return {};
     final category = state.categories.firstWhere(
       (item) => item.id == product.categoryId,
-      orElse: () => state.categories.first,
+      orElse: () => state.categories.first, 
     );
     final result = <String, VariationBreakdown>{};
     final names = product.additionalVariationNames ?? [];

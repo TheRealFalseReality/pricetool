@@ -86,6 +86,35 @@ void main() {
     expect(quote.finalPrice, greaterThan(withoutShippingEstimate.finalPrice));
   });
 
+  test('baked-in shipping covers its fees without adding profit', () {
+    final store = StorePreset.etsy()..priceRounding = StorePreset.roundNone;
+    final withoutShipping = _etsyQuote(hours: 20, grams: 800, shipping: 0, store: store);
+    final half = _etsyQuote(hours: 20, grams: 800, shipping: 10, passThrough: 50, store: store);
+    final full = _etsyQuote(hours: 20, grams: 800, shipping: 10, store: store);
+
+    for (final quote in [half, full]) {
+      final shippingCharge = quote.absorbedShipping * 1.03 / (1 - 0.125);
+      expect(quote.shippingAbsorbed, isTrue);
+      expect(quote.finalPrice - withoutShipping.finalPrice, closeTo(shippingCharge, 0.01));
+      expect(quote.netProfit, closeTo(withoutShipping.netProfit, 0.01));
+      expect(quote.variableFees, closeTo(quote.finalPrice * 0.125, 0.0001));
+      expect(quote.returnAllowance - withoutShipping.returnAllowance,
+          closeTo(quote.absorbedShipping * 0.03, 0.0001));
+    }
+    expect(half.absorbedShipping, 5);
+    expect(full.absorbedShipping, 10);
+
+    final priced = computeProductPricing(
+      _product(hours: 20, grams: 800),
+      _category(shipping: 10),
+      Settings.defaults(),
+      Printer.defaultFleet(),
+      [store],
+    );
+    expect(priced.smallVariation.etsyPrice, full.finalPrice);
+    expect(priced.smallVariation.profit, closeTo(full.netProfit, 0.0001));
+  });
+
   test('profit is the category share of the final price', () {
     final quote = _etsyQuote(hours: 1, grams: 50);
     final share = quote.netProfit / quote.finalPrice;
