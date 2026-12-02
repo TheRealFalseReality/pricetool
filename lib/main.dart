@@ -1185,54 +1185,190 @@ class MyApp extends StatelessWidget {
       child: MaterialApp(
         title: 'Etsy Pricing Calculator',
         themeMode: ThemeMode.dark,
-        darkTheme: ThemeData.dark(useMaterial3: true).copyWith(
-          primaryColor: const Color(0xFF00BFA5),
-          scaffoldBackgroundColor: const Color(0xFF0D1117),
-          colorScheme: const ColorScheme.dark(
-            primary: Color(0xFF00BFA5),
-            secondary: Color(0xFF64FFDA),
-            surface: Color(0xFF161B22),
-            background: Color(0xFF0D1117),
-            onPrimary: Colors.black,
-            onSecondary: Colors.black,
-          ),
-          appBarTheme: const AppBarTheme(
-            backgroundColor: Color(0xFF161B22),
-            elevation: 0,
-            centerTitle: true,
-          ),
-          cardTheme: CardThemeData(
-            color: const Color(0xFF161B22),
-            elevation: 2,
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-          ),
-          elevatedButtonTheme: ElevatedButtonThemeData(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF00BFA5),
-              foregroundColor: Colors.black,
-              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              elevation: 2,
-            ),
-          ),
-          inputDecorationTheme: InputDecorationTheme(
-            filled: true,
-            fillColor: const Color(0xFF161B22),
-            border: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFF30363D)),
-            ),
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFF30363D)),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(12),
-              borderSide: const BorderSide(color: Color(0xFF00BFA5), width: 2),
-            ),
-          ),
-        ),
+        darkTheme: _buildDarkTheme(),
         home: const MainNavigationPage(),
+      ),
+    );
+  }
+}
+
+// --- Part 2.5: Theme & Shared UI Components ---
+
+const Color kBgColor = Color(0xFF0B0F14);
+const Color kSurfaceColor = Color(0xFF131A22);
+const Color kSurfaceRaised = Color(0xFF1A2330);
+const Color kBorderColor = Color(0xFF243044);
+const Color kAccentColor = Color(0xFF00BFA5);
+const Color kAccentSoft = Color(0xFF64FFDA);
+const Color kMutedText = Color(0xFF8B98A9);
+
+ThemeData _buildDarkTheme() {
+  final base = ThemeData(brightness: Brightness.dark, useMaterial3: true);
+  final border = OutlineInputBorder(
+    borderRadius: BorderRadius.circular(10),
+    borderSide: const BorderSide(color: kBorderColor),
+  );
+  return base.copyWith(
+    scaffoldBackgroundColor: kBgColor,
+    colorScheme: const ColorScheme.dark(
+      primary: kAccentColor,
+      onPrimary: Colors.black,
+      secondary: kAccentSoft,
+      onSecondary: Colors.black,
+      surface: kSurfaceColor,
+      onSurface: Color(0xFFE6EDF3),
+      error: Color(0xFFF85149),
+    ),
+    appBarTheme: const AppBarTheme(
+      backgroundColor: kSurfaceColor,
+      foregroundColor: Color(0xFFE6EDF3),
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(fontSize: 18, fontWeight: FontWeight.w600, color: Color(0xFFE6EDF3)),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: kSurfaceColor,
+      indicatorColor: kAccentColor.withValues(alpha: 0.18),
+    ),
+    navigationRailTheme: NavigationRailThemeData(
+      backgroundColor: kSurfaceColor,
+      indicatorColor: kAccentColor.withValues(alpha: 0.18),
+      selectedIconTheme: const IconThemeData(color: kAccentColor),
+      unselectedIconTheme: const IconThemeData(color: kMutedText),
+      selectedLabelTextStyle: const TextStyle(color: kAccentColor, fontWeight: FontWeight.w600),
+      unselectedLabelTextStyle: const TextStyle(color: kMutedText),
+    ),
+    cardTheme: CardThemeData(
+      color: kSurfaceColor,
+      elevation: 0,
+      margin: EdgeInsets.zero,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: const BorderSide(color: kBorderColor),
+      ),
+    ),
+    dividerTheme: const DividerThemeData(color: kBorderColor, space: 1),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: kAccentColor,
+        foregroundColor: Colors.black,
+        padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        elevation: 0,
+      ),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        side: const BorderSide(color: kBorderColor),
+      ),
+    ),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: kAccentColor,
+      foregroundColor: Colors.black,
+      extendedTextStyle: const TextStyle(fontWeight: FontWeight.w600),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+    ),
+    chipTheme: base.chipTheme.copyWith(
+      backgroundColor: kSurfaceRaised,
+      side: const BorderSide(color: kBorderColor),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(999)),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: kSurfaceColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: const BorderSide(color: kBorderColor),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: kSurfaceRaised,
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      border: border,
+      enabledBorder: border,
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(10),
+        borderSide: const BorderSide(color: kAccentColor, width: 1.5),
+      ),
+    ),
+  );
+}
+
+// Constrains page content to a readable width on large desktop screens.
+class PageContainer extends StatelessWidget {
+  final Widget child;
+  final double maxWidth;
+  final EdgeInsetsGeometry padding;
+
+  const PageContainer({
+    super.key,
+    required this.child,
+    this.maxWidth = 1400,
+    this.padding = const EdgeInsets.all(24),
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: maxWidth),
+        child: Padding(padding: padding, child: child),
+      ),
+    );
+  }
+}
+
+// Product image from a URL with loading and failure fallbacks (e.g. CDN blocked or bad link).
+class ProductImage extends StatelessWidget {
+  final String? url;
+  final double width;
+  final double height;
+  final double borderRadius;
+  final IconData fallbackIcon;
+
+  const ProductImage({
+    super.key,
+    required this.url,
+    this.width = 64,
+    this.height = 64,
+    this.borderRadius = 12,
+    this.fallbackIcon = Icons.widgets_outlined,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final primary = Theme.of(context).colorScheme.primary;
+    final fallback = Center(child: Icon(fallbackIcon, size: height * 0.45, color: primary));
+    final trimmed = url?.trim() ?? '';
+    final uri = Uri.tryParse(trimmed);
+    final isValid = uri != null && uri.hasScheme && (uri.scheme == 'https' || uri.scheme == 'http');
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(borderRadius),
+      child: Container(
+        width: width,
+        height: height,
+        color: primary.withValues(alpha: 0.08),
+        child: isValid
+            ? Image.network(
+                trimmed,
+                fit: BoxFit.cover,
+                width: width,
+                height: height,
+                loadingBuilder: (context, child, progress) =>
+                    progress == null ? child : fallback,
+                errorBuilder: (context, error, stackTrace) => fallback,
+              )
+            : fallback,
       ),
     );
   }
@@ -2000,38 +2136,73 @@ class _MainNavigationPageState extends State<MainNavigationPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: _pages[_currentIndex],
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) {
-          setState(() {
-            _currentIndex = index;
-          });
-        },
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(Icons.inventory_2),
-            label: 'Products',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.analytics_outlined),
-            selectedIcon: Icon(Icons.analytics),
-            label: 'Statistics',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Settings',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.table_chart_outlined),
-            selectedIcon: Icon(Icons.table_chart),
-            label: 'Spreadsheet',
-          ),
-        ],
+    const destinations = [
+      NavigationDestination(
+        icon: Icon(Icons.inventory_2_outlined),
+        selectedIcon: Icon(Icons.inventory_2),
+        label: 'Products',
       ),
+      NavigationDestination(
+        icon: Icon(Icons.analytics_outlined),
+        selectedIcon: Icon(Icons.analytics),
+        label: 'Statistics',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.settings_outlined),
+        selectedIcon: Icon(Icons.settings),
+        label: 'Settings',
+      ),
+      NavigationDestination(
+        icon: Icon(Icons.table_chart_outlined),
+        selectedIcon: Icon(Icons.table_chart),
+        label: 'Spreadsheet',
+      ),
+    ];
+
+    void select(int index) => setState(() => _currentIndex = index);
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth >= 900;
+        if (isWide) {
+          return Scaffold(
+            body: Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _currentIndex,
+                  onDestinationSelected: select,
+                  extended: constraints.maxWidth >= 1280,
+                  labelType: constraints.maxWidth >= 1280
+                      ? NavigationRailLabelType.none
+                      : NavigationRailLabelType.all,
+                  leading: const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 16),
+                    child: Icon(Icons.view_in_ar, color: kAccentColor, size: 28),
+                  ),
+                  destinations: [
+                    for (final d in destinations)
+                      NavigationRailDestination(
+                        icon: d.icon,
+                        selectedIcon: d.selectedIcon,
+                        label: Text(d.label),
+                      ),
+                  ],
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: _pages[_currentIndex]),
+              ],
+            ),
+          );
+        }
+        return Scaffold(
+          body: _pages[_currentIndex],
+          bottomNavigationBar: NavigationBar(
+            selectedIndex: _currentIndex,
+            onDestinationSelected: select,
+            destinations: destinations,
+          ),
+        );
+      },
     );
   }
 }
@@ -2172,11 +2343,13 @@ class _HomePageState extends State<HomePage> {
       appBar: AppBar(
         title: const Text('Priced Products'),
       ),
-      body: Column(
+      body: PageContainer(
+        padding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
+        child: Column(
         children: [
           // Search bar
           Padding(
-            padding: const EdgeInsets.all(16.0),
+            padding: const EdgeInsets.only(bottom: 16.0),
             child: TextField(
               decoration: InputDecoration(
                 hintText: 'Search products...',
@@ -2299,122 +2472,22 @@ class _HomePageState extends State<HomePage> {
                   );
                 }
                 
-                return ListView.builder(
+                return GridView.builder(
+                  padding: const EdgeInsets.only(bottom: 24),
+                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    maxCrossAxisExtent: 320,
+                    mainAxisSpacing: 16,
+                    crossAxisSpacing: 16,
+                    childAspectRatio: 0.74,
+                  ),
                   itemCount: filteredProducts.length,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  itemBuilder: (context, index) {
-                    final product = filteredProducts[index];
-                    final hasImage = product.imageUrl != null && product.imageUrl!.isNotEmpty;
-                    final hasListing = product.listingUrl != null && product.listingUrl!.isNotEmpty;
-
-                    return Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: InkWell(
-                        onTap: () {
-                          Navigator.push(
-                            context,
-                            MaterialPageRoute(
-                              builder: (_) => ProductDetailPage(product: product),
-                            ),
-                          );
-                        },
-                        borderRadius: BorderRadius.circular(16),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12.0),
-                          child: Row(
-                            children: [
-                              // Product image or icon
-                              Container(
-                                width: 60,
-                                height: 60,
-                                decoration: BoxDecoration(
-                                  color: Theme.of(context).colorScheme.primary.withOpacity(0.1),
-                                  borderRadius: BorderRadius.circular(12),
-                                ),
-                                child: hasImage
-                                    ? ClipRRect(
-                                        borderRadius: BorderRadius.circular(12),
-                                        child: Image.network(
-                                          product.imageUrl!,
-                                          fit: BoxFit.cover,
-                                          errorBuilder: (context, error, stackTrace) =>
-                                              Icon(
-                                                Icons.image_not_supported,
-                                                color: Theme.of(context).colorScheme.primary,
-                                                size: 30,
-                                              ),
-                                        ),
-                                      )
-                                    : Icon(
-                                        Icons.widgets,
-                                        size: 30,
-                                        color: Theme.of(context).colorScheme.primary,
-                                      ),
-                              ),
-                              const SizedBox(width: 16),
-                              // Product details
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      product.name,
-                                      style: const TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      _formatPrices(product),
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: Colors.grey[400],
-                                      ),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      'Sales: ${product.totalSales} • Revenue: \$${product.totalRevenue.toStringAsFixed(2)}',
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: Colors.grey[500],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              // Action buttons
-                              Column(
-                                children: [
-                                  IconButton(
-                                    icon: const Icon(Icons.add_circle, size: 28),
-                                    color: Theme.of(context).colorScheme.primary,
-                                    onPressed: () {
-                                      // Show dialog to add sale
-                                      _showAddSaleDialog(context, product);
-                                    },
-                                    tooltip: 'Add Sale (+1)',
-                                  ),
-                                  if (hasListing)
-                                    IconButton(
-                                      icon: const Icon(Icons.open_in_new, size: 18),
-                                      onPressed: () => _launchURL(product.listingUrl),
-                                      tooltip: 'Open Etsy Listing',
-                                    ),
-                                ],
-                              ),
-                              const Icon(Icons.chevron_right, color: Colors.grey),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                  itemBuilder: (context, index) => _buildProductCard(context, filteredProducts[index]),
                 );
               },
             ),
           ),
         ],
+        ),
       ),
       floatingActionButton: FloatingActionButton.extended(
         icon: const Icon(Icons.add),
@@ -2422,6 +2495,84 @@ class _HomePageState extends State<HomePage> {
         onPressed: () {
           Navigator.push(context, MaterialPageRoute(builder: (_) => const ProductDetailPage()));
         },
+      ),
+    );
+  }
+
+  Widget _buildProductCard(BuildContext context, Product product) {
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    final hasListing = product.listingUrl != null && product.listingUrl!.isNotEmpty;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(builder: (_) => ProductDetailPage(product: product)),
+          );
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ProductImage(
+              url: product.imageUrl,
+              width: double.infinity,
+              height: 220,
+              borderRadius: 0,
+              fallbackIcon: Icons.widgets,
+            ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      product.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      _formatPrices(product),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12.5, color: kMutedText),
+                    ),
+                    const Spacer(),
+                    Text(
+                      'Sales ${product.totalSales} • Revenue \$${product.totalRevenue.toStringAsFixed(2)}',
+                      style: const TextStyle(fontSize: 12, color: kMutedText),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: FilledButton.tonalIcon(
+                      onPressed: () => _showAddSaleDialog(context, product),
+                      icon: Icon(Icons.add_shopping_cart, size: 18, color: primary),
+                      label: const Text('Add Sale'),
+                    ),
+                  ),
+                  if (hasListing)
+                    IconButton(
+                      icon: const Icon(Icons.open_in_new, size: 18),
+                      onPressed: () => _launchURL(product.listingUrl),
+                      tooltip: 'Open Etsy Listing',
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -5136,7 +5287,33 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
                             },
                           ),
                           const SizedBox(height: 12),
-                          _buildTextField(_imageUrlController, 'Image URL (Optional)', isRequired: false),
+                          _buildTextField(
+                            _imageUrlController,
+                            'Image URL (Optional)',
+                            isRequired: false,
+                            onChanged: (_) => setState(() {}),
+                          ),
+                          if (_imageUrlController.text.trim().isNotEmpty) ...[
+                            const SizedBox(height: 12),
+                            Row(
+                              children: [
+                                ProductImage(
+                                  url: _imageUrlController.text,
+                                  width: 120,
+                                  height: 120,
+                                  borderRadius: 12,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Preview. Shows a placeholder if the image cannot be loaded.',
+                                    style: TextStyle(fontSize: 12, color: Colors.grey[500]),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+
                           const SizedBox(height: 12),
                           _buildTextField(_listingUrlController, 'Etsy Listing URL (Optional)', isRequired: false),
                           const SizedBox(height: 4),
