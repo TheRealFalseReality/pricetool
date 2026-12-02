@@ -1362,6 +1362,7 @@ class ProductImage extends StatelessWidget {
         child: isValid
             ? Image.network(
                 trimmed,
+                webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
                 fit: BoxFit.cover,
                 width: width,
                 height: height,
@@ -4918,7 +4919,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
   
   late String _selectedCategoryId;
   late TextEditingController _passThroughController;
-  bool _runOffsiteAds = true;
+  bool _runOffsiteAds = false;
   bool _variationFieldsReady = false;
   Map<String, VariationBreakdown> _breakdowns = {};
 

@@ -35,7 +35,7 @@ A modern Flutter application for calculating optimal pricing for Etsy products w
 - Cloud-friendly data format
 
 ### 🔗 Integration Features
-- Store product images (via URL)
+- Store product images (via URL), including images hosted on sites that do not allow cross-origin fetches
 - Link to Etsy listings
 - Quick access to online stores
 
