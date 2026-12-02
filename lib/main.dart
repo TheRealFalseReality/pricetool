@@ -730,7 +730,7 @@ class StorePresetAdapter extends TypeAdapter<StorePreset> {
   @override
   void write(BinaryWriter writer, StorePreset obj) {
     writer
-      ..writeByte(14)
+      ..writeByte(15)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -1523,17 +1523,21 @@ StorePriceQuote _quoteStoreBatch({
 StorePriceQuote _perUnitQuote(StorePriceQuote batch, int models, String rounding) {
   final unitPrice = _roundPrice(batch.finalPrice / models, rounding);
   final factor = 1 / models;
+  final rate = batch.finalPrice > 0 ? batch.variableFees / batch.finalPrice : 0.0;
+  final variableFees = unitPrice * rate;
+  final extraFees = variableFees - batch.variableFees * factor;
+  final finalCost = batch.finalCost * factor + extraFees;
   return StorePriceQuote(
     storeId: batch.storeId,
     storeName: batch.storeName,
     finalPrice: unitPrice,
-    finalCost: batch.finalCost * factor,
-    netProfit: unitPrice - (batch.finalCost * factor),
-    storeCost: batch.storeCost * factor,
+    finalCost: finalCost,
+    netProfit: unitPrice - finalCost,
+    storeCost: batch.storeCost * factor + extraFees,
     listingFee: batch.listingFee * factor,
     paymentFixed: batch.paymentFixed * factor,
     etsyPlusPerOrder: batch.etsyPlusPerOrder * factor,
-    variableFees: batch.variableFees * factor,
+    variableFees: variableFees,
     returnAllowance: batch.returnAllowance * factor,
     absorbedShipping: batch.absorbedShipping * factor,
     shippingAbsorbed: batch.shippingAbsorbed,
@@ -1577,12 +1581,24 @@ VariationSolve solveVariation({
   required double shippingPassThroughPct,
 }) {
   final models = numberOfModels <= 0 ? 1 : numberOfModels;
-  final batch = quoteProductCost(
+  final baseBatch = quoteProductCost(
     hours: hours,
     grams: grams,
     category: category,
     settings: settings,
     printers: printers,
+  );
+  final batch = ProductCostQuote(
+    hours: baseBatch.hours,
+    grams: baseBatch.grams,
+    filamentCost: baseBatch.filamentCost,
+    powerCost: baseBatch.powerCost,
+    wearCost: baseBatch.wearCost,
+    machineCost: baseBatch.machineCost,
+    laborCost: baseBatch.laborCost,
+    licenseShare: baseBatch.licenseShare * models,
+    reprintBuffer: baseBatch.reprintBuffer,
+    productCost: baseBatch.productCost + baseBatch.licenseShare * (models - 1),
   );
   final perUnit = <StorePriceQuote>[];
   for (final store in _storesOrEtsy(stores)) {
@@ -1883,8 +1899,16 @@ Product computeProductPricing(
     ];
   }
 
-  if (singleSlots.isNotEmpty && singleSlots.first.solve != null && category.smallPriceCap > 0) {
-    _applyCap(singleSlots.first.posted, category.smallPriceCap);
+  final firstName = category.effectiveSizeNames.isEmpty
+      ? null
+      : category.effectiveSizeNames.first;
+  if (firstName != null && category.smallPriceCap > 0) {
+    for (final slot in singleSlots) {
+      if (slot.name == firstName && slot.solve != null) {
+        _applyCap(slot.posted, category.smallPriceCap);
+        break;
+      }
+    }
   }
 
   final singleVariations = singleSlots
@@ -4139,7 +4163,8 @@ class _SettingsPageState extends State<SettingsPage> {
         decoration: InputDecoration(labelText: label, border: const OutlineInputBorder()),
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         validator: (value) {
-          if (value == null || double.tryParse(value) == null) return 'Enter a number';
+          final number = double.tryParse(value ?? '');
+          if (number == null || !number.isFinite || number < 0) return 'Enter a finite, non-negative number';
           return null;
         },
       ),
@@ -4961,6 +4986,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
   }
 
   void _copyQuote({String? variation}) {
+    setState(_refreshBreakdown);
     final state = context.read<DataBloc>().state;
     if (state.categories.isEmpty) return;
     final category = state.categories.firstWhere(
@@ -5344,7 +5370,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
                               child: Text(
-                                'Final price \$${store.finalPrice.toStringAsFixed(0)}${adjusted ? ' (was \$${store.preAdjustmentPrice.toStringAsFixed(0)})' : ''}',
+                                'Final price \$${store.finalPrice.toStringAsFixed(2)}${adjusted ? ' (was \$${store.preAdjustmentPrice.toStringAsFixed(2)})' : ''}',
                                 style: TextStyle(fontWeight: FontWeight.bold, color: Theme.of(context).colorScheme.secondary),
                               ),
                             ),
