@@ -56,8 +56,8 @@ void main() {
   });
 
   test('below the free-shipping threshold does not bake shipping into price or cost', () {
-    final quote = _etsyQuote(hours: 2, grams: 100);
-    final withoutShippingEstimate = _etsyQuote(hours: 2, grams: 100, shipping: 0);
+    final quote = _etsyQuote(hours: 1, grams: 50);
+    final withoutShippingEstimate = _etsyQuote(hours: 1, grams: 50, shipping: 0);
     expect(quote.finalPrice, lessThan(35));
     expect(quote.shippingAbsorbed, isFalse);
     expect(quote.absorbedShipping, 0);
@@ -65,7 +65,7 @@ void main() {
     expect(quote.finalCost, closeTo(withoutShippingEstimate.finalCost, 0.001));
 
     final priced = computeProductPricing(
-      _product(hours: 2, grams: 100),
+      _product(hours: 1, grams: 50),
       _category(),
       Settings.defaults(),
       Printer.defaultFleet(),
@@ -84,6 +84,40 @@ void main() {
     expect(quote.absorbedShipping, 2);
     expect(quote.finalCost, greaterThan(withoutShippingEstimate.finalCost));
     expect(quote.finalPrice, greaterThan(withoutShippingEstimate.finalPrice));
+  });
+
+  test('profit is the category share of the final price', () {
+    final quote = _etsyQuote(hours: 1, grams: 50);
+    final share = quote.netProfit / quote.finalPrice;
+    expect(share, greaterThanOrEqualTo(0.5));
+    expect(share, lessThan(0.6));
+  });
+
+  test('.99 rounding ends the final price at .99', () {
+    final store = StorePreset.etsy()..priceRounding = StorePreset.roundEndNine;
+    final quote = _etsyQuote(hours: 20, grams: 800, store: store);
+    expect(quote.finalPrice - quote.finalPrice.floorToDouble(), closeTo(0.99, 0.001));
+  });
+
+  test('labor is hourly wage times category minutes, and scales with the wage', () {
+    final category = _category()..laborMinutes = 15;
+    final base = quoteProductCost(
+      hours: 1,
+      grams: 50,
+      category: category,
+      settings: Settings.defaults(),
+      printers: Printer.defaultFleet(),
+    );
+    expect(base.laborCost, closeTo(6.5, 0.001));
+    final raised = Settings.defaults()..hourlyWage = 52;
+    final doubled = quoteProductCost(
+      hours: 1,
+      grams: 50,
+      category: category,
+      settings: raised,
+      printers: Printer.defaultFleet(),
+    );
+    expect(doubled.laborCost, closeTo(13, 0.001));
   });
 
   test('ads off excludes the offsite ads percent from variable fees', () {

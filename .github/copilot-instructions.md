@@ -59,29 +59,32 @@ When adding new features, follow this same file layout. Do **not** split code in
 - `pricesByStore` / `costsByStore` (final price and final cost per store preset)
 
 ### `Category` (HiveType 3)
-Per-category product-cost settings: `filamentCostPerKg` (default 17.50), flat `laborCost` (3.00), flat `licenseFee` (2.00), `shippingCost` (2.00, estimate only), `profitMargin` (40.0% of product cost). Advanced fields (default 0): avoidance zone, first-variation price cap, gaps between the first three variations, multicolor first-variation cap and minimum. `variationSizeNames` is the ordered variation list. Do not rename that Hive field.
+Per-category product-cost settings: `filamentCostPerKg` (default 17.50), `laborMinutes` (default 15, priced at the global hourly wage), `licensePerYear` (default $150) ÷ `licenseUnitsPerYear` (default 50 models sold) = license per model, `reprintBufferPct` (default 4), `shippingCost` (2.00, estimate only), `profitMargin` (default 50, the profit as a percent of the final price, 0–80). Advanced fields: first-variation price cap and the multicolor cap and minimum. `variationSizeNames` is the ordered variation list. Do not rename that Hive field. Avoidance zones and variation gaps were removed; their Hive field ids (7–12) are no longer read or written.
 
 ### `Settings` (HiveType 1)
-Pricing uses `electricityCostKwh` (0.15) and `reprintBufferPct` (4). Legacy `etsyFeesPercent`, `etsyListingFee`, and `averagePowerWatts` stay in Hive so old backups load, but they are not used for pricing.
+Pricing uses `electricityCostKwh` (0.15) and `hourlyWage` (26, Hive field 5). Legacy Hive fields 1–4 (`etsyFeesPercent`, `etsyListingFee`, `averagePowerWatts`, `reprintBufferPct`) are no longer read or written.
 
 ### `Printer` (HiveType 4)
 `id`, `name`, `watts`, `wearPerHour` (default 0.35). Seed fleet: Qidi Q2 260W, Qidi Max4 #1 350W, Qidi Max4 #2 350W, Ender 3 Pro (Sprite) 145W. Pricing uses the fleet average. At least one printer must remain. No per-product printer picker.
 
 ### `StorePreset` (HiveType 5)
-Seed id `etsy`, name `Etsy`: listing $0.20, item transaction 6.5%, shipping transaction 6.5% (saved, not charged again when shipping is inside the item price), payment 3% + $0.25, offsite ads 3%, Etsy Plus on at $10/mo and 3 orders/day, free shipping on at $35, return allowance 3%. Do not delete the Etsy preset or the last store. Adding another store stores and shows its price and cost on the product breakdown.
+Seed id `etsy`, name `Etsy`: listing $0.20, item transaction 6.5%, shipping transaction 6.5% (saved, not charged again when shipping is inside the item price), payment 3% + $0.25, offsite ads 3%, Etsy Plus on at $10/mo and 3 orders/day, free shipping on at $35, return allowance 3%, `priceRounding` `evenDollar` (even whole dollars). Other options: `endNine` (x.99), `endZero` (any whole dollar), `none` (cents). Do not delete the Etsy preset or the last store. Adding another store stores and shows its price and cost on the product breakdown.
 
 ## Pricing
 
 Machine cost → product cost → store costs = final cost. Also return a final price per store.
 
 - Machine cost = power (hours × average watts / 1000 × $/kWh) + wear (hours × average wear).
-- Product cost = machine cost + filament + flat labor + flat license + reprint buffer. Reprint = (filament + power + wear) × reprint %. Margin applies to product cost only.
-- Store cost = listing + payment fixed + Etsy Plus per order (if enabled) + variable fees on the posted price (item transaction + payment % + ads % if the product toggle is on) + return allowance + absorbed shipping.
-- Absorbed shipping only when that store's free-shipping toggle is on and the pre-shipping even-dollar price is at or above the threshold: category shipping × product pass-through %, grossed up so variable fees do not eat it. Below the threshold, or if free shipping is off, shipping is not in the item price or the final cost.
-- Final price = even-dollar round, then the category avoidance zone, then cap and gap rules, per store. After cap/gap, recompute variable fees from the posted price and keep free-ship absorption if it was already triggered.
+- Labor = hourly wage × category labor minutes / 60. License share = category license per year ÷ models per year.
+- Product cost = machine cost + filament + labor + license share + reprint buffer. Reprint = (filament + power + wear) × category reprint %.
+- Store cost = listing + payment fixed + Etsy Plus per order (if enabled) + variable fees on the posted price (item transaction + payment % + ads % if the product toggle is on) + return allowance + absorbed shipping. Return allowance = (product cost + absorbed shipping) × return %.
+- Profit is a share of the final price: `profitMargin` = net profit ÷ final price. The price is solved in closed form: P × (1 − v − m) = (C + S) × (1 + r) + F, where v is the variable fee rate, m the profit share, C product cost, S absorbed shipping, r return rate, and F fixed per-sale fees. The denominator is floored at 0.05.
+- Absorbed shipping only when that store's free-shipping toggle is on and the pre-shipping price is at or above the threshold: category shipping × product pass-through %. Below the threshold, or if free shipping is off, shipping is not in the item price or the final cost.
+- Final price = the store's rounding mode, then per-store cap rules. Variable fees are recomputed from the posted price.
 - `etsyPrice` / `profit` store the Etsy final price and net profit (final price − final cost).
 - Print time UI is days + hours. Total hours = days × 24 + hours, stored in `printTimeHours`.
 - One shared quote (`computeProductPricing`) is used by product save, recalculate-all, and settings/category/fleet/store updates. Do not duplicate the fee math in a page.
+- `buildVariationQuoteText` produces the plain-text quote; the product page copies one variation or the whole product.
 
 ## BLoC Events
 
@@ -103,10 +106,10 @@ Changing settings, categories, printers, or store presets reprices every product
 | Navigation shell | `MainNavigationPage` | Bottom nav bar with 4 tabs |
 | Products list | `HomePage` | Search, product cards, quick-sale (+) button. Shows Etsy final price and net profit |
 | Statistics | `StatisticsPage` | Dashboard with totals, best/worst performers, fleet and Etsy preset summary |
-| Settings | `SettingsPage` | Electricity, reprint buffer, printer fleet, store presets, backup/restore, CSV import |
-| Category editor | `CategoryEditPage` | Per-category product cost, variation names, caps and gaps |
+| Settings | `SettingsPage` | Electricity, hourly wage, printer fleet, store presets (including price rounding), backup/restore, CSV import |
+| Category editor | `CategoryEditPage` | Per-category filament, labor minutes, license, reprint buffer, shipping, profit, variation names, price caps |
 | Product editor | `ProductDetailPage` | Variations as days + hours, ads toggle, shipping pass-through, layered breakdown |
-| Spreadsheet | `SpreadsheetPage` | Category rates plus electricity and reprint buffer; recalculates every store |
+| Spreadsheet | `SpreadsheetPage` | Category rates plus electricity and hourly wage; recalculates every store |
 
 ## Common Development Commands
 

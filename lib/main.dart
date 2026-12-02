@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -22,32 +23,30 @@ class Category extends HiveObject {
   late String name;
   @HiveField(2)
   late double filamentCostPerKg;
-  @HiveField(3)
-  late double laborCost;
-  @HiveField(4)
-  late double licenseFee;
   @HiveField(5)
   late double shippingCost;
+  /// Profit as a percent of the final price (not of cost).
   @HiveField(6)
   late double profitMargin;
-  @HiveField(7)
-  late double avoidanceZoneMin;
-  @HiveField(8)
-  late double avoidanceZoneMax;
-  @HiveField(9)
-  late double avoidanceZoneThreshold;
   @HiveField(10)
   late double smallPriceCap;
-  @HiveField(11)
-  late double minGapSmallMedium;
-  @HiveField(12)
-  late double minGapMediumLarge;
   @HiveField(13)
   late double multicolorSmallPriceCap;
   @HiveField(14)
   late double multicolorSmallPriceMin;
   @HiveField(15)
   List<String>? variationSizeNames;
+  /// Yearly license cost for this category (e.g. $150/yr).
+  @HiveField(16)
+  late double licensePerYear;
+  /// Models expected to sell per year; license per model = licensePerYear / this.
+  @HiveField(17)
+  late double licenseUnitsPerYear;
+  /// Minutes of hands-on labor per variation, priced at the global hourly wage.
+  @HiveField(18)
+  late double laborMinutes;
+  @HiveField(19)
+  late double reprintBufferPct;
 
   /// The ordered list of size names for this category.
   /// Defaults to ['Small', 'Medium', 'Large'] if not set.
@@ -57,16 +56,13 @@ class Category extends HiveObject {
     required this.id,
     required this.name,
     this.filamentCostPerKg = 17.50,
-    this.laborCost = 3.00,
-    this.licenseFee = 2.00,
     this.shippingCost = 2.00,
-    this.profitMargin = 40.0,
-    this.avoidanceZoneMin = 0,
-    this.avoidanceZoneMax = 0,
-    this.avoidanceZoneThreshold = 0,
+    this.profitMargin = 50.0,
+    this.licensePerYear = 150.0,
+    this.licenseUnitsPerYear = 50.0,
+    this.laborMinutes = 15.0,
+    this.reprintBufferPct = 4.0,
     this.smallPriceCap = 0,
-    this.minGapSmallMedium = 0,
-    this.minGapMediumLarge = 0,
     this.multicolorSmallPriceCap = 0,
     this.multicolorSmallPriceMin = 0,
     this.variationSizeNames,
@@ -77,16 +73,13 @@ class Category extends HiveObject {
     'id': id,
     'name': name,
     'filamentCostPerKg': filamentCostPerKg,
-    'laborCost': laborCost,
-    'licenseFee': licenseFee,
     'shippingCost': shippingCost,
     'profitMargin': profitMargin,
-    'avoidanceZoneMin': avoidanceZoneMin,
-    'avoidanceZoneMax': avoidanceZoneMax,
-    'avoidanceZoneThreshold': avoidanceZoneThreshold,
+    'licensePerYear': licensePerYear,
+    'licenseUnitsPerYear': licenseUnitsPerYear,
+    'laborMinutes': laborMinutes,
+    'reprintBufferPct': reprintBufferPct,
     'smallPriceCap': smallPriceCap,
-    'minGapSmallMedium': minGapSmallMedium,
-    'minGapMediumLarge': minGapMediumLarge,
     'multicolorSmallPriceCap': multicolorSmallPriceCap,
     'multicolorSmallPriceMin': multicolorSmallPriceMin,
     'variationSizeNames': variationSizeNames,
@@ -96,16 +89,13 @@ class Category extends HiveObject {
     id: json['id'] as String,
     name: json['name'] as String,
     filamentCostPerKg: (json['filamentCostPerKg'] as num).toDouble(),
-    laborCost: (json['laborCost'] as num).toDouble(),
-    licenseFee: (json['licenseFee'] as num).toDouble(),
     shippingCost: (json['shippingCost'] as num).toDouble(),
     profitMargin: (json['profitMargin'] as num).toDouble(),
-    avoidanceZoneMin: (json['avoidanceZoneMin'] as num? ?? 0).toDouble(),
-    avoidanceZoneMax: (json['avoidanceZoneMax'] as num? ?? 0).toDouble(),
-    avoidanceZoneThreshold: (json['avoidanceZoneThreshold'] as num? ?? 0).toDouble(),
+    licensePerYear: (json['licensePerYear'] as num? ?? 150).toDouble(),
+    licenseUnitsPerYear: (json['licenseUnitsPerYear'] as num? ?? 50).toDouble(),
+    laborMinutes: (json['laborMinutes'] as num? ?? 15).toDouble(),
+    reprintBufferPct: (json['reprintBufferPct'] as num? ?? 4).toDouble(),
     smallPriceCap: (json['smallPriceCap'] as num? ?? 0).toDouble(),
-    minGapSmallMedium: (json['minGapSmallMedium'] as num? ?? 0).toDouble(),
-    minGapMediumLarge: (json['minGapMediumLarge'] as num? ?? 0).toDouble(),
     multicolorSmallPriceCap: (json['multicolorSmallPriceCap'] as num? ?? 0).toDouble(),
     multicolorSmallPriceMin: (json['multicolorSmallPriceMin'] as num? ?? 0).toDouble(),
     variationSizeNames: json['variationSizeNames'] != null
@@ -299,49 +289,25 @@ class Product extends HiveObject {
 class Settings extends HiveObject {
   @HiveField(0)
   late double electricityCostKwh;
-  @HiveField(1)
-  late double etsyFeesPercent;
-  @HiveField(2)
-  late double etsyListingFee;
-  @HiveField(3)
-  late double averagePowerWatts;
-  @HiveField(4)
-  late double reprintBufferPct;
+  /// Global hourly wage used for per-category labor (minutes × wage / 60).
+  @HiveField(5)
+  late double hourlyWage;
 
   Settings.defaults() {
     electricityCostKwh = 0.15;
-    etsyFeesPercent = 9.5;
-    etsyListingFee = 0.20;
-    averagePowerWatts = 1000.0;
-    reprintBufferPct = 4.0;
+    hourlyWage = 26.0;
   }
-  
+
   // For JSON serialization
   Map<String, dynamic> toJson() => {
     'electricityCostKwh': electricityCostKwh,
-    'etsyFeesPercent': etsyFeesPercent,
-    'etsyListingFee': etsyListingFee,
-    'averagePowerWatts': averagePowerWatts,
-    'reprintBufferPct': reprintBufferPct,
+    'hourlyWage': hourlyWage,
   };
 
   factory Settings.fromJson(Map<String, dynamic> json) {
     return Settings.defaults()
       ..electricityCostKwh = (json['electricityCostKwh'] as num? ?? 0.15).toDouble()
-      ..etsyFeesPercent = (json['etsyFeesPercent'] as num? ?? 9.5).toDouble()
-      ..etsyListingFee = (json['etsyListingFee'] as num? ?? 0.20).toDouble()
-      ..averagePowerWatts = (json['averagePowerWatts'] as num? ?? 1000.0).toDouble()
-      ..reprintBufferPct = (json['reprintBufferPct'] as num? ?? 4.0).toDouble();
-  }
-  
-  // Helper method to create from old settings for backward compatibility
-  factory Settings.fromLegacy(Map<String, dynamic> json) {
-    return Settings.defaults()
-      ..electricityCostKwh = (json['electricityCostKwh'] as num? ?? 0.15).toDouble()
-      ..etsyFeesPercent = (json['etsyFeesPercent'] as num? ?? 9.5).toDouble()
-      ..etsyListingFee = (json['etsyListingFee'] as num? ?? 0.20).toDouble()
-      ..averagePowerWatts = (json['averagePowerWatts'] as num? ?? 1000.0).toDouble()
-      ..reprintBufferPct = (json['reprintBufferPct'] as num? ?? 4.0).toDouble();
+      ..hourlyWage = (json['hourlyWage'] as num? ?? 26.0).toDouble();
   }
 }
 
@@ -417,6 +383,20 @@ class StorePreset extends HiveObject {
   late double freeShippingThreshold;
   @HiveField(13)
   late double returnRatePct;
+  /// How final prices are rounded. One of the round* constants below.
+  @HiveField(14)
+  late String priceRounding;
+
+  static const String roundEvenDollar = 'evenDollar';
+  static const String roundEndNine = 'endNine';
+  static const String roundEndZero = 'endZero';
+  static const String roundNone = 'none';
+  static const Map<String, String> roundingLabels = {
+    roundEvenDollar: 'Even dollar (.00, even)',
+    roundEndZero: '.00 (any dollar)',
+    roundEndNine: '.99',
+    roundNone: 'No rounding (cents)',
+  };
 
   StorePreset({
     required this.id,
@@ -433,6 +413,7 @@ class StorePreset extends HiveObject {
     this.freeShippingEnabled = true,
     this.freeShippingThreshold = 35.0,
     this.returnRatePct = 3.0,
+    this.priceRounding = roundEvenDollar,
   });
 
   factory StorePreset.etsy() => StorePreset(id: etsyId, name: 'Etsy');
@@ -458,6 +439,7 @@ class StorePreset extends HiveObject {
     'freeShippingEnabled': freeShippingEnabled,
     'freeShippingThreshold': freeShippingThreshold,
     'returnRatePct': returnRatePct,
+    'priceRounding': priceRounding,
   };
 
   factory StorePreset.fromJson(Map<String, dynamic> json) => StorePreset(
@@ -475,6 +457,7 @@ class StorePreset extends HiveObject {
     freeShippingEnabled: json['freeShippingEnabled'] as bool? ?? true,
     freeShippingThreshold: (json['freeShippingThreshold'] as num? ?? 35).toDouble(),
     returnRatePct: (json['returnRatePct'] as num? ?? 3).toDouble(),
+    priceRounding: json['priceRounding'] as String? ?? roundEvenDollar,
   );
 }
 
@@ -494,58 +477,49 @@ class CategoryAdapter extends TypeAdapter<Category> {
       id: fields[0] as String,
       name: fields[1] as String,
       filamentCostPerKg: fields[2] as double,
-      laborCost: fields[3] as double,
-      licenseFee: fields[4] as double,
       shippingCost: fields[5] as double,
       profitMargin: fields[6] as double,
-      avoidanceZoneMin: fields.containsKey(7) ? fields[7] as double : 0,
-      avoidanceZoneMax: fields.containsKey(8) ? fields[8] as double : 0,
-      avoidanceZoneThreshold: fields.containsKey(9) ? fields[9] as double : 0,
       smallPriceCap: fields.containsKey(10) ? fields[10] as double : 0,
-      minGapSmallMedium: fields.containsKey(11) ? fields[11] as double : 0,
-      minGapMediumLarge: fields.containsKey(12) ? fields[12] as double : 0,
       multicolorSmallPriceCap: fields.containsKey(13) ? fields[13] as double : 0,
       multicolorSmallPriceMin: fields.containsKey(14) ? fields[14] as double : 0,
       variationSizeNames: fields.containsKey(15) ? (fields[15] as List?)?.cast<String>() : null,
+      licensePerYear: fields.containsKey(16) ? fields[16] as double : 150,
+      licenseUnitsPerYear: fields.containsKey(17) ? fields[17] as double : 50,
+      laborMinutes: fields.containsKey(18) ? fields[18] as double : 15,
+      reprintBufferPct: fields.containsKey(19) ? fields[19] as double : 4,
     );
   }
 
   @override
   void write(BinaryWriter writer, Category obj) {
     writer
-      ..writeByte(16)
+      ..writeByte(13)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
       ..write(obj.name)
       ..writeByte(2)
       ..write(obj.filamentCostPerKg)
-      ..writeByte(3)
-      ..write(obj.laborCost)
-      ..writeByte(4)
-      ..write(obj.licenseFee)
       ..writeByte(5)
       ..write(obj.shippingCost)
       ..writeByte(6)
       ..write(obj.profitMargin)
-      ..writeByte(7)
-      ..write(obj.avoidanceZoneMin)
-      ..writeByte(8)
-      ..write(obj.avoidanceZoneMax)
-      ..writeByte(9)
-      ..write(obj.avoidanceZoneThreshold)
       ..writeByte(10)
       ..write(obj.smallPriceCap)
-      ..writeByte(11)
-      ..write(obj.minGapSmallMedium)
-      ..writeByte(12)
-      ..write(obj.minGapMediumLarge)
       ..writeByte(13)
       ..write(obj.multicolorSmallPriceCap)
       ..writeByte(14)
       ..write(obj.multicolorSmallPriceMin)
       ..writeByte(15)
-      ..write(obj.variationSizeNames);
+      ..write(obj.variationSizeNames)
+      ..writeByte(16)
+      ..write(obj.licensePerYear)
+      ..writeByte(17)
+      ..write(obj.licenseUnitsPerYear)
+      ..writeByte(18)
+      ..write(obj.laborMinutes)
+      ..writeByte(19)
+      ..write(obj.reprintBufferPct);
   }
 }
 
@@ -678,26 +652,17 @@ class SettingsAdapter extends TypeAdapter<Settings> {
     };
     return Settings.defaults()
       ..electricityCostKwh = fields[0] as double
-      ..etsyFeesPercent = fields[1] as double
-      ..etsyListingFee = fields[2] as double
-      ..averagePowerWatts = fields.containsKey(3) ? fields[3] as double : 1000.0
-      ..reprintBufferPct = fields.containsKey(4) ? fields[4] as double : 4.0;
+      ..hourlyWage = fields.containsKey(5) ? fields[5] as double : 26.0;
   }
 
   @override
   void write(BinaryWriter writer, Settings obj) {
     writer
-      ..writeByte(5)
+      ..writeByte(2)
       ..writeByte(0)
       ..write(obj.electricityCostKwh)
-      ..writeByte(1)
-      ..write(obj.etsyFeesPercent)
-      ..writeByte(2)
-      ..write(obj.etsyListingFee)
-      ..writeByte(3)
-      ..write(obj.averagePowerWatts)
-      ..writeByte(4)
-      ..write(obj.reprintBufferPct);
+      ..writeByte(5)
+      ..write(obj.hourlyWage);
   }
 }
 
@@ -759,6 +724,7 @@ class StorePresetAdapter extends TypeAdapter<StorePreset> {
       freeShippingEnabled: fields.containsKey(11) ? fields[11] as bool : true,
       freeShippingThreshold: fields.containsKey(12) ? fields[12] as double : 35.0,
       returnRatePct: fields.containsKey(13) ? fields[13] as double : 3.0,
+      priceRounding: fields.containsKey(14) ? fields[14] as String : StorePreset.roundEvenDollar,
     );
   }
 
@@ -793,7 +759,9 @@ class StorePresetAdapter extends TypeAdapter<StorePreset> {
       ..writeByte(12)
       ..write(obj.freeShippingThreshold)
       ..writeByte(13)
-      ..write(obj.returnRatePct);
+      ..write(obj.returnRatePct)
+      ..writeByte(14)
+      ..write(obj.priceRounding);
   }
 }
 
@@ -1031,10 +999,7 @@ class DataBloc extends Bloc<DataEvent, DataState> {
       // Restore Settings
       final settingsData = data['settings'] as Map<String, dynamic>?;
       if (settingsData != null) {
-        final newSettings = settingsData.containsKey('filamentCostPerKg') 
-            ? Settings.fromLegacy(settingsData)  // Old format
-            : Settings.fromJson(settingsData);    // New format
-        await settingsBox.put('main', newSettings);
+        await settingsBox.put('main', Settings.fromJson(settingsData));
       }
 
       // Restore Categories
@@ -1056,10 +1021,8 @@ class DataBloc extends Bloc<DataEvent, DataState> {
         // Migrate old settings values if they exist
         if (settingsData != null && settingsData.containsKey('filamentCostPerKg')) {
           defaultCategory.filamentCostPerKg = (settingsData['filamentCostPerKg'] as num? ?? 17.50).toDouble();
-          defaultCategory.laborCost = (settingsData['laborCost'] as num? ?? 3.00).toDouble();
-          defaultCategory.licenseFee = (settingsData['licenseFee'] as num? ?? 2.00).toDouble();
           defaultCategory.shippingCost = (settingsData['shippingCost'] as num? ?? 2.00).toDouble();
-          defaultCategory.profitMargin = (settingsData['profitMargin'] as num? ?? 40.0).toDouble();
+          defaultCategory.profitMargin = (settingsData['profitMargin'] as num? ?? 50.0).toDouble();
         }
         
         await categoryBox.put(defaultCategory.id, defaultCategory);
@@ -1288,10 +1251,10 @@ class ProductCostQuote {
   final double wearCost;
   final double machineCost;
   final double laborCost;
-  final double licenseFee;
+  /// License share per model (yearly license ÷ models sold per year).
+  final double licenseShare;
   final double reprintBuffer;
   final double productCost;
-  final double targetProfit;
 
   const ProductCostQuote({
     required this.hours,
@@ -1301,10 +1264,9 @@ class ProductCostQuote {
     required this.wearCost,
     required this.machineCost,
     required this.laborCost,
-    required this.licenseFee,
+    required this.licenseShare,
     required this.reprintBuffer,
     required this.productCost,
-    required this.targetProfit,
   });
 }
 
@@ -1396,22 +1358,23 @@ String formatPrintTime(double hours) {
   return '$days d $remainderText h';
 }
 
-double _roundToNearestEven(double value) {
+/// Rounds a raw price to the store's rounding mode. Always rounds up so the
+/// solved profit is never undercut.
+double _roundPrice(double value, String mode) {
   if (value <= 0) return 0;
-  double roundedUp = value.ceilToDouble();
-  if (roundedUp % 2 != 0) return roundedUp + 1;
-  return roundedUp;
-}
-
-double _applyAvoidanceZone(double price, double minZone, double maxZone, double threshold) {
-  if (minZone <= 0 || maxZone <= 0 || minZone >= maxZone) return price;
-  if (price > minZone && price < maxZone) {
-    if (threshold > 0 && threshold <= (maxZone - minZone)) {
-      return price <= minZone + threshold ? minZone : maxZone;
-    }
-    return (price - minZone) < (maxZone - price) ? minZone : maxZone;
+  switch (mode) {
+    case StorePreset.roundEndNine:
+      var candidate = value.floorToDouble() + 0.99;
+      if (candidate < value - 1e-9) candidate += 1;
+      return candidate;
+    case StorePreset.roundEndZero:
+      return (value - 1e-9).ceilToDouble();
+    case StorePreset.roundNone:
+      return ((value - 1e-9) * 100).ceilToDouble() / 100;
+    default:
+      final roundedUp = (value - 1e-9).ceilToDouble();
+      return roundedUp % 2 != 0 ? roundedUp + 1 : roundedUp;
   }
-  return price;
 }
 
 /// Item transaction + payment processing + offsite ads when enabled.
@@ -1446,8 +1409,12 @@ ProductCostQuote quoteProductCost({
   final powerCost = hours * (fleetAverageWatts(printers) / 1000) * settings.electricityCostKwh;
   final wearCost = hours * fleetAverageWear(printers);
   final machineCost = powerCost + wearCost;
-  final reprintBuffer = (filamentCost + powerCost + wearCost) * (settings.reprintBufferPct / 100);
-  final productCost = machineCost + filamentCost + category.laborCost + category.licenseFee + reprintBuffer;
+  final laborCost = settings.hourlyWage * (category.laborMinutes / 60);
+  final licenseShare = category.licenseUnitsPerYear > 0
+      ? category.licensePerYear / category.licenseUnitsPerYear
+      : category.licensePerYear;
+  final reprintBuffer = (filamentCost + powerCost + wearCost) * (category.reprintBufferPct / 100);
+  final productCost = machineCost + filamentCost + laborCost + licenseShare + reprintBuffer;
   return ProductCostQuote(
     hours: hours,
     grams: grams,
@@ -1455,11 +1422,10 @@ ProductCostQuote quoteProductCost({
     powerCost: powerCost,
     wearCost: wearCost,
     machineCost: machineCost,
-    laborCost: category.laborCost,
-    licenseFee: category.licenseFee,
+    laborCost: laborCost,
+    licenseShare: licenseShare,
     reprintBuffer: reprintBuffer,
     productCost: productCost,
-    targetProfit: productCost * (category.profitMargin / 100),
   );
 }
 
@@ -1472,10 +1438,9 @@ ProductCostQuote _scaleProductCost(ProductCostQuote source, double factor) {
     wearCost: source.wearCost * factor,
     machineCost: source.machineCost * factor,
     laborCost: source.laborCost * factor,
-    licenseFee: source.licenseFee * factor,
+    licenseShare: source.licenseShare * factor,
     reprintBuffer: source.reprintBuffer * factor,
     productCost: source.productCost * factor,
-    targetProfit: source.targetProfit * factor,
   );
 }
 
@@ -1517,6 +1482,10 @@ StorePriceQuote _feesAtPosted({
   );
 }
 
+/// Solves the store price for a target profit share of the price.
+/// Net profit = P − (C + S)(1 + r) − F − v·P, and we want net profit = m·P, so
+/// P = ((C + S)(1 + r) + F) / (1 − v − m). C is product cost, S absorbed
+/// shipping, r return rate, F fixed per-sale fees, v variable fee rate.
 StorePriceQuote _quoteStoreBatch({
   required ProductCostQuote product,
   required StorePreset store,
@@ -1524,34 +1493,23 @@ StorePriceQuote _quoteStoreBatch({
   required bool runOffsiteAds,
   required double shippingPassThroughPct,
 }) {
-  final rate = _variableFeeRate(store, runOffsiteAds);
-  final denom = 1 - rate;
-  final returnOnProduct = product.productCost * (store.returnRatePct / 100);
+  final variable = _variableFeeRate(store, runOffsiteAds);
+  final returnRate = store.returnRatePct / 100;
   final fixed = store.listingFee + store.payProcFixed + store.etsyPlusPerOrder;
-  final preRaw = (product.productCost + product.targetProfit + fixed + returnOnProduct) / denom;
-  final prePrice = _applyAvoidanceZone(
-    _roundToNearestEven(preRaw),
-    category.avoidanceZoneMin,
-    category.avoidanceZoneMax,
-    category.avoidanceZoneThreshold,
-  );
+  var denom = 1 - variable - category.profitMargin / 100;
+  if (denom < 0.05) denom = 0.05;
 
-  var absorbed = 0.0;
-  var raw = preRaw;
+  double priceFor(double absorbed) =>
+      ((product.productCost + absorbed) * (1 + returnRate) + fixed) / denom;
+
   final passThrough = shippingPassThroughPct < 0 ? 0.0 : shippingPassThroughPct;
   final candidate = category.shippingCost * (passThrough / 100);
-  final absorb = store.freeShippingEnabled && prePrice >= store.freeShippingThreshold && candidate > 0;
-  if (absorb) {
-    absorbed = candidate;
-    raw = preRaw + (absorbed * (1 + store.returnRatePct / 100)) / denom;
-  }
-
-  final solved = _applyAvoidanceZone(
-    _roundToNearestEven(raw),
-    category.avoidanceZoneMin,
-    category.avoidanceZoneMax,
-    category.avoidanceZoneThreshold,
-  );
+  final roundedWithoutShipping = _roundPrice(priceFor(0), store.priceRounding);
+  final absorb = store.freeShippingEnabled &&
+      roundedWithoutShipping >= store.freeShippingThreshold &&
+      candidate > 0;
+  final absorbed = absorb ? candidate : 0.0;
+  final solved = _roundPrice(priceFor(absorbed), store.priceRounding);
   return _feesAtPosted(
     product: product,
     store: store,
@@ -1563,8 +1521,8 @@ StorePriceQuote _quoteStoreBatch({
   );
 }
 
-StorePriceQuote _perUnitQuote(StorePriceQuote batch, int models) {
-  final unitPrice = _roundToNearestEven(batch.finalPrice / models);
+StorePriceQuote _perUnitQuote(StorePriceQuote batch, int models, String rounding) {
+  final unitPrice = _roundPrice(batch.finalPrice / models, rounding);
   final factor = 1 / models;
   return StorePriceQuote(
     storeId: batch.storeId,
@@ -1636,7 +1594,7 @@ VariationSolve solveVariation({
       runOffsiteAds: runOffsiteAds,
       shippingPassThroughPct: shippingPassThroughPct,
     );
-    perUnit.add(models == 1 ? batchQuote : _perUnitQuote(batchQuote, models));
+    perUnit.add(models == 1 ? batchQuote : _perUnitQuote(batchQuote, models, store.priceRounding));
   }
   return VariationSolve(
     product: models == 1 ? batch : _scaleProductCost(batch, 1 / models),
@@ -1702,6 +1660,74 @@ VariationBreakdown breakdownForVariation({
   );
 }
 
+String _quoteMoney(double value) => '\$${value.toStringAsFixed(2)}';
+
+/// Plain-text quote for one variation, matching the layout of the HTML
+/// calculator. Figures are per model; the batch line multiplies by the model count.
+String buildVariationQuoteText({
+  required String title,
+  required VariationBreakdown breakdown,
+  required Category category,
+  required Settings settings,
+  required List<Printer> printers,
+  required List<StorePreset> stores,
+  required bool runOffsiteAds,
+}) {
+  final p = breakdown.product;
+  final models = breakdown.numberOfModels;
+  final rule = '-' * 50;
+  final buffer = StringBuffer()
+    ..writeln('3D Print Quote — $title (${category.name}) | Batch: $models×')
+    ..writeln('Offsite Ads: ${runOffsiteAds ? 'ON' : 'OFF'}')
+    ..writeln(rule)
+    ..writeln(
+      'Model: ${_trimNumber(p.grams)}g @ ${_quoteMoney(category.filamentCostPerKg)}/kg | '
+      'Print Time: ${p.hours.toStringAsFixed(2)} hrs (${formatPrintTime(p.hours)})',
+    )
+    ..writeln(
+      'Filament: ${_quoteMoney(p.filamentCost)}/ea | '
+      'Power (Fleet Average, ${fleetAverageWatts(printers).toStringAsFixed(0)}W @ ${_quoteMoney(settings.electricityCostKwh)}/kWh): ${_quoteMoney(p.powerCost)}/ea',
+    )
+    ..writeln(
+      'Machine Wear (${_quoteMoney(fleetAverageWear(printers))}/hr): ${_quoteMoney(p.wearCost)}/ea | '
+      'Labor (${_quoteMoney(settings.hourlyWage)}/hr × ${_trimNumber(category.laborMinutes)}m): ${_quoteMoney(p.laborCost)}/ea',
+    )
+    ..writeln(
+      'License Share (${_quoteMoney(category.licensePerYear)}/yr ÷ ${_trimNumber(category.licenseUnitsPerYear)}): ${_quoteMoney(p.licenseShare)}/ea | '
+      'Reprint Buffer (${_trimNumber(category.reprintBufferPct)}%): ${_quoteMoney(p.reprintBuffer)}/ea',
+    )
+    ..writeln('Product Cost: ${_quoteMoney(p.productCost)}/ea');
+
+  for (final quote in breakdown.stores) {
+    final store = stores.firstWhere(
+      (item) => item.id == quote.storeId,
+      orElse: () => StorePreset.etsy(),
+    );
+    final fees = quote.listingFee + quote.paymentFixed + quote.etsyPlusPerOrder + quote.variableFees;
+    final margin = quote.finalPrice > 0 ? quote.netProfit / quote.finalPrice * 100 : 0.0;
+    buffer
+      ..writeln(rule)
+      ..writeln('${quote.storeName}${store.etsyPlusEnabled ? ' (Etsy Plus)' : ''}')
+      ..writeln(
+        'Free Ship (≥${_quoteMoney(store.freeShippingThreshold)}): '
+        '${quote.shippingAbsorbed ? 'YES' : 'NO'} | '
+        'Free Ship Absorbed: ${_quoteMoney(quote.absorbedShipping)}/ea',
+      )
+      ..writeln('Return Buffer (${_trimNumber(store.returnRatePct)}%): ${_quoteMoney(quote.returnAllowance)}/ea')
+      ..writeln('Total Store Fees: ${_quoteMoney(fees)}/ea (${_quoteMoney(fees * models)} batch)')
+      ..writeln(rule)
+      ..writeln(
+        'Target Retail Price: ${_quoteMoney(quote.finalPrice)}/ea '
+        '(${_quoteMoney(quote.finalPrice * models)} batch)',
+      )
+      ..writeln(
+        'Estimated Net Profit: ${_quoteMoney(quote.netProfit)}/ea '
+        '(${_quoteMoney(quote.netProfit * models)} batch) | Margin: ${margin.toStringAsFixed(1)}%',
+      );
+  }
+  return buffer.toString().trimRight();
+}
+
 class _PricedSlot {
   final String? name;
   final ProductVariation source;
@@ -1764,31 +1790,6 @@ void _applyMin(Map<String, double> posted, double minimum) {
   for (final id in posted.keys.toList()) {
     final price = posted[id] ?? 0;
     if (price > 0 && price < minimum) posted[id] = minimum;
-  }
-}
-
-void _applyGaps(List<_PricedSlot> slots, Category category) {
-  if (slots.length < 2) return;
-  final storeIds = slots.expand((slot) => slot.posted.keys).toSet();
-  for (final storeId in storeIds) {
-    if (category.minGapSmallMedium > 0 && slots.length > 1) {
-      final first = slots[0].posted[storeId] ?? 0;
-      final second = slots[1].posted[storeId] ?? 0;
-      final original = slots[1].solve?.forStore(storeId)?.preAdjustmentPrice ?? 0;
-      if (first > 0 && second > 0 && second - first < category.minGapSmallMedium) {
-        final adjusted = first + category.minGapSmallMedium;
-        if (original > 0 && adjusted > original) slots[1].posted[storeId] = adjusted;
-      }
-    }
-    if (category.minGapMediumLarge > 0 && slots.length > 2) {
-      final second = slots[1].posted[storeId] ?? 0;
-      final third = slots[2].posted[storeId] ?? 0;
-      final original = slots[2].solve?.forStore(storeId)?.preAdjustmentPrice ?? 0;
-      if (second > 0 && third > 0 && third - second < category.minGapMediumLarge) {
-        final adjusted = second + category.minGapMediumLarge;
-        if (original > 0 && adjusted > original) slots[2].posted[storeId] = adjusted;
-      }
-    }
   }
 }
 
@@ -1886,7 +1887,6 @@ Product computeProductPricing(
   if (singleSlots.isNotEmpty && singleSlots.first.solve != null && category.smallPriceCap > 0) {
     _applyCap(singleSlots.first.posted, category.smallPriceCap);
   }
-  _applyGaps(singleSlots, category);
 
   final singleVariations = singleSlots
       .map((slot) => _materializeSlot(slot, stores, product.runOffsiteAds))
@@ -2737,7 +2737,7 @@ class StatisticsPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 12),
                         _CostRow('Electricity Cost', '\$${state.settings.electricityCostKwh.toStringAsFixed(2)}/kWh'),
-                        _CostRow('Reprint Buffer', '${state.settings.reprintBufferPct.toStringAsFixed(1)}%'),
+                        _CostRow('Hourly Wage', '\$${state.settings.hourlyWage.toStringAsFixed(2)}/hr'),
                         _CostRow('Fleet Average Power', '${fleetAverageWatts(state.printers).toStringAsFixed(0)} W'),
                         _CostRow('Fleet Average Wear', '\$${fleetAverageWear(state.printers).toStringAsFixed(2)}/hr'),
                         _CostRow('Printers', '${state.printers.length}'),
@@ -2776,7 +2776,7 @@ class StatisticsPage extends StatelessWidget {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Filament Cost, Labor, License Fee, Shipping, and Profit Margin vary by category',
+                          'Filament, labor minutes, license, reprint buffer, shipping, and profit vary by category',
                           style: TextStyle(fontSize: 12, color: Colors.grey[500], fontStyle: FontStyle.italic),
                         ),
                       ],
@@ -3518,6 +3518,7 @@ class _StoreDraft {
   final TextEditingController returnRatePct;
   bool etsyPlusEnabled;
   bool freeShippingEnabled;
+  String priceRounding;
 
   _StoreDraft.fromPreset(StorePreset preset)
       : id = preset.id,
@@ -3533,7 +3534,8 @@ class _StoreDraft {
         freeShippingThreshold = TextEditingController(text: _trimNumber(preset.freeShippingThreshold)),
         returnRatePct = TextEditingController(text: _trimNumber(preset.returnRatePct)),
         etsyPlusEnabled = preset.etsyPlusEnabled,
-        freeShippingEnabled = preset.freeShippingEnabled;
+        freeShippingEnabled = preset.freeShippingEnabled,
+        priceRounding = preset.priceRounding;
 
   _StoreDraft.create() : this.fromPreset(StorePreset(id: const Uuid().v4(), name: 'New Store'));
 
@@ -3552,6 +3554,7 @@ class _StoreDraft {
         freeShippingEnabled: freeShippingEnabled,
         freeShippingThreshold: double.tryParse(freeShippingThreshold.text) ?? 35,
         returnRatePct: double.tryParse(returnRatePct.text) ?? 3,
+        priceRounding: priceRounding,
       );
 
   void dispose() {
@@ -3581,7 +3584,7 @@ class _SettingsPageState extends State<SettingsPage> {
   final _formKey = GlobalKey<FormState>();
   final Map<String, TextEditingController> _controllers = {
     'electricityCostKwh': TextEditingController(),
-    'reprintBufferPct': TextEditingController(),
+    'hourlyWage': TextEditingController(),
   };
   final List<_PrinterDraft> _printers = [];
   final List<_StoreDraft> _stores = [];
@@ -3602,7 +3605,7 @@ class _SettingsPageState extends State<SettingsPage> {
     _pendingSignature = signature;
     _formsReady = true;
     _controllers['electricityCostKwh']!.text = _trimNumber(state.settings.electricityCostKwh);
-    _controllers['reprintBufferPct']!.text = _trimNumber(state.settings.reprintBufferPct);
+    _controllers['hourlyWage']!.text = _trimNumber(state.settings.hourlyWage);
     _printers
       ..clear()
       ..addAll(state.printers.map(_PrinterDraft.fromPrinter));
@@ -3651,13 +3654,9 @@ class _SettingsPageState extends State<SettingsPage> {
   void _saveSettings() {
     if (!_formsReady) return;
     if (_formKey.currentState!.validate()) {
-      final current = context.read<DataBloc>().state.settings;
       final newSettings = Settings.defaults()
         ..electricityCostKwh = double.parse(_controllers['electricityCostKwh']!.text)
-        ..etsyFeesPercent = current.etsyFeesPercent
-        ..etsyListingFee = current.etsyListingFee
-        ..averagePowerWatts = current.averagePowerWatts
-        ..reprintBufferPct = double.parse(_controllers['reprintBufferPct']!.text);
+        ..hourlyWage = double.parse(_controllers['hourlyWage']!.text);
       context.read<DataBloc>().add(SaveGlobalPricing(
         settings: newSettings,
         printers: _printers.map((printer) => printer.toPrinter()).toList(),
@@ -3956,15 +3955,15 @@ class _SettingsPageState extends State<SettingsPage> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          'Electricity and reprint buffer apply to every product. Store fees live on the store preset.',
+                          'Electricity and hourly wage apply to every product. Store fees live on the store preset.',
                           style: TextStyle(fontSize: 13, color: Colors.grey[400]),
                         ),
                         const SizedBox(height: 16),
                         _buildTextField('electricityCostKwh', 'Electricity Cost (\$/kWh)'),
-                        _buildTextField('reprintBufferPct', 'Reprint Buffer (%)'),
+                        _buildTextField('hourlyWage', 'Hourly Wage (\$/hr)'),
                         const SizedBox(height: 8),
                         Text(
-                          'Machine cost uses the fleet average below. Category labor, license, and shipping stay on each category.',
+                          'Labor = hourly wage × category labor minutes. Machine cost uses the fleet average below. Reprint buffer, license, and shipping are set per category.',
                           style: TextStyle(fontSize: 12, color: Colors.grey[500], fontStyle: FontStyle.italic),
                         ),
                       ],
@@ -4037,7 +4036,7 @@ class _SettingsPageState extends State<SettingsPage> {
                                 category.name,
                                 style: const TextStyle(fontWeight: FontWeight.bold),
                               ),
-                              subtitle: Text('$productCount products • Margin: ${category.profitMargin.toStringAsFixed(1)}%'),
+                              subtitle: Text('$productCount products • Profit: ${category.profitMargin.toStringAsFixed(1)}% of price'),
                               trailing: const Icon(Icons.edit),
                               onTap: () => _editCategory(category),
                             ),
@@ -4301,6 +4300,17 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           _draftNumber(store.freeShippingThreshold, 'Free shipping threshold (\$)'),
           _draftNumber(store.returnRatePct, 'Return allowance (%)'),
+          const SizedBox(height: 8),
+          DropdownButtonFormField<String>(
+            value: store.priceRounding,
+            decoration: const InputDecoration(labelText: 'Price rounding', border: OutlineInputBorder()),
+            items: StorePreset.roundingLabels.entries
+                .map((entry) => DropdownMenuItem<String>(value: entry.key, child: Text(entry.value)))
+                .toList(),
+            onChanged: (value) {
+              if (value != null) setState(() => store.priceRounding = value);
+            },
+          ),
           Align(
             alignment: Alignment.centerRight,
             child: TextButton.icon(
@@ -4341,16 +4351,13 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
     _nameController = TextEditingController(text: widget.category.name);
     _controllers = {
       'filamentCostPerKg': TextEditingController(text: widget.category.filamentCostPerKg.toString()),
-      'laborCost': TextEditingController(text: widget.category.laborCost.toString()),
-      'licenseFee': TextEditingController(text: widget.category.licenseFee.toString()),
+      'laborMinutes': TextEditingController(text: widget.category.laborMinutes.toString()),
+      'licensePerYear': TextEditingController(text: widget.category.licensePerYear.toString()),
+      'licenseUnitsPerYear': TextEditingController(text: widget.category.licenseUnitsPerYear.toString()),
+      'reprintBufferPct': TextEditingController(text: widget.category.reprintBufferPct.toString()),
       'shippingCost': TextEditingController(text: widget.category.shippingCost.toString()),
       'profitMargin': TextEditingController(text: widget.category.profitMargin.toString()),
-      'avoidanceZoneMin': TextEditingController(text: widget.category.avoidanceZoneMin.toString()),
-      'avoidanceZoneMax': TextEditingController(text: widget.category.avoidanceZoneMax.toString()),
-      'avoidanceZoneThreshold': TextEditingController(text: widget.category.avoidanceZoneThreshold.toString()),
       'smallPriceCap': TextEditingController(text: widget.category.smallPriceCap.toString()),
-      'minGapSmallMedium': TextEditingController(text: widget.category.minGapSmallMedium.toString()),
-      'minGapMediumLarge': TextEditingController(text: widget.category.minGapMediumLarge.toString()),
       'multicolorSmallPriceCap': TextEditingController(text: widget.category.multicolorSmallPriceCap.toString()),
       'multicolorSmallPriceMin': TextEditingController(text: widget.category.multicolorSmallPriceMin.toString()),
     };
@@ -4369,6 +4376,13 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
 
   void _saveCategory() {
     if (_formKey.currentState!.validate()) {
+      final margin = double.tryParse(_controllers['profitMargin']!.text) ?? 0;
+      if (margin < 0 || margin > 80) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Profit must be between 0% and 80% of the final price'), backgroundColor: Colors.red),
+        );
+        return;
+      }
       final sizeNames = _sizeNameControllers
           .map((c) => c.text.trim())
           .where((s) => s.isNotEmpty)
@@ -4378,16 +4392,13 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
         id: widget.category.id,
         name: _nameController.text.trim(),
         filamentCostPerKg: double.parse(_controllers['filamentCostPerKg']!.text),
-        laborCost: double.parse(_controllers['laborCost']!.text),
-        licenseFee: double.parse(_controllers['licenseFee']!.text),
         shippingCost: double.parse(_controllers['shippingCost']!.text),
         profitMargin: double.parse(_controllers['profitMargin']!.text),
-        avoidanceZoneMin: double.parse(_controllers['avoidanceZoneMin']!.text),
-        avoidanceZoneMax: double.parse(_controllers['avoidanceZoneMax']!.text),
-        avoidanceZoneThreshold: double.parse(_controllers['avoidanceZoneThreshold']!.text),
+        licensePerYear: double.parse(_controllers['licensePerYear']!.text),
+        licenseUnitsPerYear: double.parse(_controllers['licenseUnitsPerYear']!.text),
+        laborMinutes: double.parse(_controllers['laborMinutes']!.text),
+        reprintBufferPct: double.parse(_controllers['reprintBufferPct']!.text),
         smallPriceCap: double.parse(_controllers['smallPriceCap']!.text),
-        minGapSmallMedium: double.parse(_controllers['minGapSmallMedium']!.text),
-        minGapMediumLarge: double.parse(_controllers['minGapMediumLarge']!.text),
         multicolorSmallPriceCap: double.parse(_controllers['multicolorSmallPriceCap']!.text),
         multicolorSmallPriceMin: double.parse(_controllers['multicolorSmallPriceMin']!.text),
         variationSizeNames: sizeNames.isNotEmpty ? sizeNames : null,
@@ -4524,10 +4535,12 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
                     ),
                     const SizedBox(height: 16),
                     _buildTextField('filamentCostPerKg', 'Filament Cost (\$/kg)'),
-                    _buildTextField('laborCost', 'Labor & Handling (\$)'),
-                    _buildTextField('licenseFee', 'License Fee (\$)'),
+                    _buildTextField('laborMinutes', 'Labor Time per Variation (minutes)'),
+                    _buildTextField('licensePerYear', 'License Cost (\$/yr)'),
+                    _buildTextField('licenseUnitsPerYear', 'Models Sold per Year'),
+                    _buildTextField('reprintBufferPct', 'Reprint Buffer (%)'),
                     _buildTextField('shippingCost', 'Shipping & Packaging (\$)'),
-                    _buildTextField('profitMargin', 'Desired Profit Margin (%)'),
+                    _buildTextField('profitMargin', 'Profit (% of final price, 0–80)'),
                   ],
                 ),
               ),
@@ -4646,42 +4659,10 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
                   children: [
                     Row(
                       children: [
-                        Icon(Icons.price_check, color: Theme.of(context).colorScheme.primary),
-                        const SizedBox(width: 12),
-                        Text(
-                          'Price Avoidance Zone',
-                          style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Round prices in this range to min or max. Set all to 0 to disable.',
-                      style: TextStyle(fontSize: 13, color: Colors.grey[400]),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildTextField('avoidanceZoneMin', 'Minimum Price (\$)'),
-                    _buildTextField('avoidanceZoneMax', 'Maximum Price (\$)'),
-                    _buildTextField('avoidanceZoneThreshold', 'Threshold from Min (\$)'),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Card(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
                         Icon(Icons.space_bar, color: Theme.of(context).colorScheme.primary),
                         const SizedBox(width: 12),
                         Text(
-                          'Price Cap & Gap Settings',
+                          'Price Cap',
                           style: Theme.of(context).textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
@@ -4690,13 +4671,11 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      'Control pricing limits and spacing between variations. Set to 0 to disable.',
+                      'Limits on the first variation price. Set to 0 to disable.',
                       style: TextStyle(fontSize: 13, color: Colors.grey[400]),
                     ),
                     const SizedBox(height: 16),
                     _buildTextField('smallPriceCap', 'First Variation Price Cap (\$)'),
-                    _buildTextField('minGapSmallMedium', 'Min Gap: 1st ↔ 2nd Variation (\$)'),
-                    _buildTextField('minGapMediumLarge', 'Min Gap: 2nd ↔ 3rd Variation (\$)'),
                     _buildTextField('multicolorSmallPriceCap', 'Multicolor First Variation Cap (\$)'),
                     _buildTextField('multicolorSmallPriceMin', 'Multicolor First Variation Minimum (\$)'),
                   ],
@@ -4988,6 +4967,37 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
     return computeProductPricing(draft, category, state.settings, state.printers, state.storePresets);
   }
 
+  void _copyQuote({String? variation}) {
+    final state = context.read<DataBloc>().state;
+    if (state.categories.isEmpty) return;
+    final category = state.categories.firstWhere(
+      (item) => item.id == _selectedCategoryId,
+      orElse: () => state.categories.first,
+    );
+    final name = _nameController.text.trim().isEmpty ? 'Product' : _nameController.text.trim();
+    final parts = [
+      for (final entry in _breakdowns.entries)
+        if (variation == null || entry.key == variation)
+          buildVariationQuoteText(
+            title: '$name — ${entry.key}',
+            breakdown: entry.value,
+            category: category,
+            settings: state.settings,
+            printers: state.printers,
+            stores: state.storePresets,
+            runOffsiteAds: _runOffsiteAds,
+          ),
+    ];
+    if (parts.isEmpty) return;
+    Clipboard.setData(ClipboardData(text: parts.join('\n\n')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(variation == null ? 'Product quote copied' : '$variation quote copied'),
+        backgroundColor: Colors.green,
+      ),
+    );
+  }
+
   void _calculateAndSave() {
     if (!_formKey.currentState!.validate()) return;
     final product = _priceFromForm();
@@ -5272,7 +5282,15 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
               children: [
                 Icon(Icons.receipt_long, color: Theme.of(context).colorScheme.primary),
                 const SizedBox(width: 12),
-                const Text('Pricing Breakdown', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                const Expanded(
+                  child: Text('Pricing Breakdown', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+                ),
+                if (_breakdowns.length > 1)
+                  TextButton.icon(
+                    icon: const Icon(Icons.copy, size: 18),
+                    label: const Text('Copy product'),
+                    onPressed: () => _copyQuote(),
+                  ),
               ],
             ),
             const SizedBox(height: 8),
@@ -5288,7 +5306,18 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(entry.key, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16)),
+                        ),
+                        IconButton(
+                          tooltip: 'Copy ${entry.key} quote',
+                          icon: const Icon(Icons.copy, size: 18),
+                          onPressed: () => _copyQuote(variation: entry.key),
+                        ),
+                      ],
+                    ),
                     Text(formatPrintTime(quote.hours), style: TextStyle(fontSize: 12, color: Colors.grey[500])),
                     const SizedBox(height: 6),
                     _moneyLine('Power', quote.powerCost),
@@ -5296,10 +5325,9 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
                     _moneyLine('Machine cost', quote.machineCost, emphasis: true),
                     _moneyLine('Filament', quote.filamentCost),
                     _moneyLine('Labor', quote.laborCost),
-                    _moneyLine('License', quote.licenseFee),
+                    _moneyLine('License share', quote.licenseShare),
                     _moneyLine('Reprint buffer', quote.reprintBuffer),
                     _moneyLine('Product cost', quote.productCost, emphasis: true),
-                    _moneyLine('Target profit', quote.targetProfit),
                     ...entry.value.stores.map((store) {
                       final adjusted = (store.finalPrice - store.preAdjustmentPrice).abs() >= 0.5;
                       return Padding(
@@ -5353,7 +5381,7 @@ class SpreadsheetPage extends StatefulWidget {
 class _SpreadsheetPageState extends State<SpreadsheetPage> {
   bool _settingsModified = false;
   late TextEditingController _electricityController;
-  late TextEditingController _reprintController;
+  late TextEditingController _hourlyWageController;
   final Map<String, TextEditingController> _categoryControllers = {};
 
   @override
@@ -5362,14 +5390,14 @@ class _SpreadsheetPageState extends State<SpreadsheetPage> {
     final s = context.read<DataBloc>().state.settings;
     _electricityController = TextEditingController(text: s.electricityCostKwh.toString())
       ..addListener(_onChanged);
-    _reprintController = TextEditingController(text: s.reprintBufferPct.toString())
+    _hourlyWageController = TextEditingController(text: s.hourlyWage.toString())
       ..addListener(_onChanged);
   }
 
   @override
   void dispose() {
     _electricityController.dispose();
-    _reprintController.dispose();
+    _hourlyWageController.dispose();
     for (final c in _categoryControllers.values) {
       c.dispose();
     }
@@ -5395,10 +5423,7 @@ class _SpreadsheetPageState extends State<SpreadsheetPage> {
 
     final newSettings = Settings.defaults()
       ..electricityCostKwh = double.tryParse(_electricityController.text) ?? state.settings.electricityCostKwh
-      ..averagePowerWatts = state.settings.averagePowerWatts
-      ..etsyFeesPercent = state.settings.etsyFeesPercent
-      ..etsyListingFee = state.settings.etsyListingFee
-      ..reprintBufferPct = double.tryParse(_reprintController.text) ?? state.settings.reprintBufferPct;
+      ..hourlyWage = double.tryParse(_hourlyWageController.text) ?? state.settings.hourlyWage;
 
     double getVal(Category cat, String field, double def) =>
         double.tryParse(_catCtrl(cat.id, field, def).text) ?? def;
@@ -5407,16 +5432,13 @@ class _SpreadsheetPageState extends State<SpreadsheetPage> {
       id: cat.id,
       name: cat.name,
       filamentCostPerKg: getVal(cat, 'filamentCostPerKg', cat.filamentCostPerKg),
-      laborCost: getVal(cat, 'laborCost', cat.laborCost),
-      licenseFee: getVal(cat, 'licenseFee', cat.licenseFee),
       shippingCost: getVal(cat, 'shippingCost', cat.shippingCost),
-      profitMargin: getVal(cat, 'profitMargin', cat.profitMargin),
-      avoidanceZoneMin: getVal(cat, 'avoidanceZoneMin', cat.avoidanceZoneMin),
-      avoidanceZoneMax: getVal(cat, 'avoidanceZoneMax', cat.avoidanceZoneMax),
-      avoidanceZoneThreshold: getVal(cat, 'avoidanceZoneThreshold', cat.avoidanceZoneThreshold),
+      profitMargin: getVal(cat, 'profitMargin', cat.profitMargin).clamp(0, 80).toDouble(),
+      licensePerYear: getVal(cat, 'licensePerYear', cat.licensePerYear),
+      licenseUnitsPerYear: getVal(cat, 'licenseUnitsPerYear', cat.licenseUnitsPerYear),
+      laborMinutes: getVal(cat, 'laborMinutes', cat.laborMinutes),
+      reprintBufferPct: getVal(cat, 'reprintBufferPct', cat.reprintBufferPct),
       smallPriceCap: getVal(cat, 'smallPriceCap', cat.smallPriceCap),
-      minGapSmallMedium: getVal(cat, 'minGapSmallMedium', cat.minGapSmallMedium),
-      minGapMediumLarge: getVal(cat, 'minGapMediumLarge', cat.minGapMediumLarge),
       multicolorSmallPriceCap: cat.multicolorSmallPriceCap,
       multicolorSmallPriceMin: cat.multicolorSmallPriceMin,
       variationSizeNames: cat.variationSizeNames,
@@ -5575,7 +5597,7 @@ class _SpreadsheetPageState extends State<SpreadsheetPage> {
               runSpacing: 12,
               children: [
                 _globalField(_electricityController, 'Electricity \$/kWh'),
-                _globalField(_reprintController, 'Reprint Buffer %'),
+                _globalField(_hourlyWageController, 'Hourly Wage \$/hr'),
               ],
             ),
           ],
@@ -5618,25 +5640,19 @@ class _SpreadsheetPageState extends State<SpreadsheetPage> {
                       _colHeader('Category', 148),
                       _colHeader('Fil/kg \$', 82),
                       const SizedBox(width: 4),
-                      _colHeader('Labor \$', 82),
+                      _colHeader('Labor min', 82),
                       const SizedBox(width: 4),
-                      _colHeader('License \$', 82),
+                      _colHeader('License \$/yr', 88),
+                      const SizedBox(width: 4),
+                      _colHeader('Models/yr', 82),
+                      const SizedBox(width: 4),
+                      _colHeader('Reprint %', 82),
                       const SizedBox(width: 4),
                       _colHeader('Shipping \$', 82),
                       const SizedBox(width: 4),
-                      _colHeader('Margin %', 82),
-                      const SizedBox(width: 4),
-                      _colHeader('Avoid Min', 82),
-                      const SizedBox(width: 4),
-                      _colHeader('Avoid Max', 82),
-                      const SizedBox(width: 4),
-                      _colHeader('Avoid Th.', 82),
+                      _colHeader('Profit %', 82),
                       const SizedBox(width: 4),
                       _colHeader('1st Cap \$', 82),
-                      const SizedBox(width: 4),
-                      _colHeader('Gap 1-2 \$', 88),
-                      const SizedBox(width: 4),
-                      _colHeader('Gap 2-3 \$', 88),
                     ],
                   ),
                   const SizedBox(height: 6),
@@ -5676,25 +5692,19 @@ class _SpreadsheetPageState extends State<SpreadsheetPage> {
                         ),
                         _catField(_catCtrl(cat.id, 'filamentCostPerKg', cat.filamentCostPerKg)),
                         const SizedBox(width: 4),
-                        _catField(_catCtrl(cat.id, 'laborCost', cat.laborCost)),
+                        _catField(_catCtrl(cat.id, 'laborMinutes', cat.laborMinutes)),
                         const SizedBox(width: 4),
-                        _catField(_catCtrl(cat.id, 'licenseFee', cat.licenseFee)),
+                        _catField(_catCtrl(cat.id, 'licensePerYear', cat.licensePerYear), width: 88),
+                        const SizedBox(width: 4),
+                        _catField(_catCtrl(cat.id, 'licenseUnitsPerYear', cat.licenseUnitsPerYear)),
+                        const SizedBox(width: 4),
+                        _catField(_catCtrl(cat.id, 'reprintBufferPct', cat.reprintBufferPct)),
                         const SizedBox(width: 4),
                         _catField(_catCtrl(cat.id, 'shippingCost', cat.shippingCost)),
                         const SizedBox(width: 4),
                         _catField(_catCtrl(cat.id, 'profitMargin', cat.profitMargin)),
                         const SizedBox(width: 4),
-                        _catField(_catCtrl(cat.id, 'avoidanceZoneMin', cat.avoidanceZoneMin)),
-                        const SizedBox(width: 4),
-                        _catField(_catCtrl(cat.id, 'avoidanceZoneMax', cat.avoidanceZoneMax)),
-                        const SizedBox(width: 4),
-                        _catField(_catCtrl(cat.id, 'avoidanceZoneThreshold', cat.avoidanceZoneThreshold)),
-                        const SizedBox(width: 4),
                         _catField(_catCtrl(cat.id, 'smallPriceCap', cat.smallPriceCap)),
-                        const SizedBox(width: 4),
-                        _catField(_catCtrl(cat.id, 'minGapSmallMedium', cat.minGapSmallMedium), width: 88),
-                        const SizedBox(width: 4),
-                        _catField(_catCtrl(cat.id, 'minGapMediumLarge', cat.minGapMediumLarge), width: 88),
                       ],
                     ),
                   )).toList(),
