@@ -354,6 +354,7 @@ class Printer extends HiveObject {
 @HiveType(typeId: 5)
 class StorePreset extends HiveObject {
   static const String etsyId = 'etsy';
+  static const String shopifyId = 'shopify';
 
   @HiveField(0)
   late String id;
@@ -386,6 +387,10 @@ class StorePreset extends HiveObject {
   /// How final prices are rounded. One of the round* constants below.
   @HiveField(14)
   late String priceRounding;
+  /// Flat shipping absorbed into the item price when free shipping applies.
+  /// Null uses the category's shipping estimate × pass-through.
+  @HiveField(15)
+  double? freeShippingBakeIn;
 
   static const String roundEvenDollar = 'evenDollar';
   static const String roundEndNine = 'endNine';
@@ -414,9 +419,30 @@ class StorePreset extends HiveObject {
     this.freeShippingThreshold = 35.0,
     this.returnRatePct = 3.0,
     this.priceRounding = roundEvenDollar,
+    this.freeShippingBakeIn,
   });
 
   factory StorePreset.etsy() => StorePreset(id: etsyId, name: 'Etsy');
+
+  /// Shopify Basic ($39/mo): card rate 2.9% + $0.30, no listing fee, no
+  /// transaction fee with Shopify Payments. The plan fee reuses the
+  /// monthly-plan fields.
+  factory StorePreset.shopify() => StorePreset(
+    id: shopifyId,
+    name: 'Shopify',
+    listingFee: 0,
+    itemTxPct: 0,
+    shipTxPct: 0,
+    payProcPct: 2.9,
+    payProcFixed: 0.30,
+    offsiteAdsPct: 0,
+    etsyPlusEnabled: true,
+    etsyPlusMonthly: 39,
+    freeShippingEnabled: true,
+    freeShippingThreshold: 35,
+    freeShippingBakeIn: 10,
+    priceRounding: roundNone,
+  );
 
   double get etsyPlusPerOrder {
     if (!etsyPlusEnabled) return 0;
@@ -440,6 +466,7 @@ class StorePreset extends HiveObject {
     'freeShippingThreshold': freeShippingThreshold,
     'returnRatePct': returnRatePct,
     'priceRounding': priceRounding,
+    'freeShippingBakeIn': freeShippingBakeIn,
   };
 
   factory StorePreset.fromJson(Map<String, dynamic> json) => StorePreset(
@@ -458,6 +485,7 @@ class StorePreset extends HiveObject {
     freeShippingThreshold: (json['freeShippingThreshold'] as num? ?? 35).toDouble(),
     returnRatePct: (json['returnRatePct'] as num? ?? 3).toDouble(),
     priceRounding: json['priceRounding'] as String? ?? roundEvenDollar,
+    freeShippingBakeIn: (json['freeShippingBakeIn'] as num?)?.toDouble(),
   );
 }
 
@@ -725,13 +753,14 @@ class StorePresetAdapter extends TypeAdapter<StorePreset> {
       freeShippingThreshold: fields.containsKey(12) ? fields[12] as double : 35.0,
       returnRatePct: fields.containsKey(13) ? fields[13] as double : 3.0,
       priceRounding: fields.containsKey(14) ? fields[14] as String : StorePreset.roundEvenDollar,
+      freeShippingBakeIn: fields.containsKey(15) ? fields[15] as double? : null,
     );
   }
 
   @override
   void write(BinaryWriter writer, StorePreset obj) {
     writer
-      ..writeByte(15)
+      ..writeByte(16)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -761,7 +790,9 @@ class StorePresetAdapter extends TypeAdapter<StorePreset> {
       ..writeByte(13)
       ..write(obj.returnRatePct)
       ..writeByte(14)
-      ..write(obj.priceRounding);
+      ..write(obj.priceRounding)
+      ..writeByte(15)
+      ..write(obj.freeShippingBakeIn);
   }
 }
 
@@ -881,12 +912,13 @@ class DataBloc extends Bloc<DataEvent, DataState> {
   }
 
   Future<void> _seedStoresIfEmpty() async {
-    if (storeBox.isEmpty) {
+    if (!storeBox.containsKey(StorePreset.etsyId)) {
       final etsy = StorePreset.etsy();
       await storeBox.put(etsy.id, etsy);
-    } else if (!storeBox.containsKey(StorePreset.etsyId)) {
-      final etsy = StorePreset.etsy();
-      await storeBox.put(etsy.id, etsy);
+    }
+    if (!storeBox.containsKey(StorePreset.shopifyId)) {
+      final shopify = StorePreset.shopify();
+      await storeBox.put(shopify.id, shopify);
     }
   }
 
@@ -1106,7 +1138,9 @@ class DataBloc extends Bloc<DataEvent, DataState> {
     if (!presets.any((preset) => preset.id == StorePreset.etsyId)) {
       presets.insert(0, StorePreset.etsy());
     }
-    if (presets.isEmpty) presets.add(StorePreset.etsy());
+    if (!presets.any((preset) => preset.id == StorePreset.shopifyId)) {
+      presets.add(StorePreset.shopify());
+    }
     await storeBox.clear();
     for (final preset in presets) {
       await storeBox.put(preset.id, preset);
@@ -1640,7 +1674,7 @@ StorePriceQuote _quoteStoreBatch({
       productPrice + absorbed * (1 + returnRate) / (1 - variable);
 
   final passThrough = shippingPassThroughPct < 0 ? 0.0 : shippingPassThroughPct;
-  final candidate = category.shippingCost * (passThrough / 100);
+  final candidate = store.freeShippingBakeIn ?? category.shippingCost * (passThrough / 100);
   final roundedWithoutShipping = _roundPrice(priceFor(0), store.priceRounding);
   final absorb = store.freeShippingEnabled &&
       roundedWithoutShipping >= store.freeShippingThreshold &&
@@ -1860,7 +1894,7 @@ String buildVariationQuoteText({
     final margin = quote.finalPrice > 0 ? quote.netProfit / quote.finalPrice * 100 : 0.0;
     buffer
       ..writeln(rule)
-      ..writeln('${quote.storeName}${store.etsyPlusEnabled ? ' (Etsy Plus)' : ''}')
+      ..writeln('${quote.storeName}${store.etsyPlusEnabled ? (store.id == StorePreset.etsyId ? ' (Etsy Plus)' : ' (Monthly plan)') : ''}')
       ..writeln(
         'Free Ship (≥${_quoteMoney(store.freeShippingThreshold)}): '
         '${quote.shippingAbsorbed ? 'YES' : 'NO'} | '
@@ -2230,13 +2264,22 @@ class _HomePageState extends State<HomePage> {
     }
   }
   
-  void _addVariationToDisplay(List<String> parts, ProductVariation? variation, String label) {
-    if (variation != null && variation.etsyPrice > 0) {
-      parts.add('$label: \$${variation.etsyPrice.toStringAsFixed(0)}${variation.profit > 0 ? ' (\$${variation.profit.toStringAsFixed(2)})' : ''}');
+  /// One variation's price for every store, e.g. "S: Etsy $35 ($12.34) · Shopify $39 ($10.00)".
+  String? _variationPriceText(ProductVariation? variation, String label, List<StorePreset> stores) {
+    if (variation == null) return null;
+    final entries = <String>[];
+    for (final store in stores) {
+      final isPrimary = store.id == StorePreset.etsyId;
+      final price = variation.pricesByStore?[store.id] ?? (isPrimary ? variation.etsyPrice : null);
+      if (price == null || price <= 0) continue;
+      final cost = variation.costsByStore?[store.id];
+      final profit = cost != null ? price - cost : (isPrimary ? variation.profit : 0.0);
+      entries.add('${store.name} \$${price.toStringAsFixed(2)}${cost != null || isPrimary ? ' (\$${profit.toStringAsFixed(2)})' : ''}');
     }
+    return entries.isEmpty ? null : '$label: ${entries.join(' · ')}';
   }
 
-  String _formatPrices(Product product) {
+  String _formatPrices(Product product, List<StorePreset> stores) {
     final parts = <String>[];
     
     // Use dynamic variations if available (new-style, set by category-driven sizing)
@@ -2246,18 +2289,15 @@ class _HomePageState extends State<HomePage> {
       final names = product.additionalVariationNames!;
       final vars = product.additionalVariations!;
       for (int i = 0; i < names.length && i < vars.length; i++) {
-        _addVariationToDisplay(parts, vars[i], names[i]);
+        final text = _variationPriceText(vars[i], names[i], stores);
+        if (text != null) parts.add(text);
       }
     } else {
       // Legacy: fixed small/medium/large display
-      if (product.smallVariation.etsyPrice > 0) {
-        parts.add('S: \$${product.smallVariation.etsyPrice.toStringAsFixed(0)} (\$${product.smallVariation.profit.toStringAsFixed(2)})');
-      }
-      if (product.mediumVariation.etsyPrice > 0) {
-        parts.add('M: \$${product.mediumVariation.etsyPrice.toStringAsFixed(0)} (\$${product.mediumVariation.profit.toStringAsFixed(2)})');
-      }
-      if (product.largeVariation.etsyPrice > 0) {
-        parts.add('L: \$${product.largeVariation.etsyPrice.toStringAsFixed(0)} (\$${product.largeVariation.profit.toStringAsFixed(2)})');
+      final legacy = {'S': product.smallVariation, 'M': product.mediumVariation, 'L': product.largeVariation};
+      for (final entry in legacy.entries) {
+        final text = _variationPriceText(entry.value, entry.key, stores);
+        if (text != null) parts.add(text);
       }
     }
     
@@ -2539,8 +2579,8 @@ class _HomePageState extends State<HomePage> {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      _formatPrices(product),
-                      maxLines: 2,
+                      _formatPrices(product, context.read<DataBloc>().state.storePresets),
+                      maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(fontSize: 12.5, color: kMutedText),
                     ),
@@ -3687,6 +3727,7 @@ class _StoreDraft {
   final TextEditingController etsyPlusMonthly;
   final TextEditingController dailyOrders;
   final TextEditingController freeShippingThreshold;
+  final TextEditingController freeShippingBakeIn;
   final TextEditingController returnRatePct;
   bool etsyPlusEnabled;
   bool freeShippingEnabled;
@@ -3704,6 +3745,8 @@ class _StoreDraft {
         etsyPlusMonthly = TextEditingController(text: _trimNumber(preset.etsyPlusMonthly)),
         dailyOrders = TextEditingController(text: _trimNumber(preset.dailyOrders)),
         freeShippingThreshold = TextEditingController(text: _trimNumber(preset.freeShippingThreshold)),
+        freeShippingBakeIn = TextEditingController(
+            text: preset.freeShippingBakeIn == null ? '' : _trimNumber(preset.freeShippingBakeIn!)),
         returnRatePct = TextEditingController(text: _trimNumber(preset.returnRatePct)),
         etsyPlusEnabled = preset.etsyPlusEnabled,
         freeShippingEnabled = preset.freeShippingEnabled,
@@ -3725,6 +3768,7 @@ class _StoreDraft {
         dailyOrders: double.tryParse(dailyOrders.text) ?? 3,
         freeShippingEnabled: freeShippingEnabled,
         freeShippingThreshold: double.tryParse(freeShippingThreshold.text) ?? 35,
+        freeShippingBakeIn: double.tryParse(freeShippingBakeIn.text.trim()),
         returnRatePct: double.tryParse(returnRatePct.text) ?? 3,
         priceRounding: priceRounding,
       );
@@ -3732,7 +3776,7 @@ class _StoreDraft {
   void dispose() {
     for (final controller in [
       name, listingFee, itemTxPct, shipTxPct, payProcPct, payProcFixed, offsiteAdsPct,
-      etsyPlusMonthly, dailyOrders, freeShippingThreshold, returnRatePct,
+      etsyPlusMonthly, dailyOrders, freeShippingThreshold, freeShippingBakeIn, returnRatePct,
     ]) {
       controller.dispose();
     }
@@ -4416,7 +4460,7 @@ class _SettingsPageState extends State<SettingsPage> {
             ),
             const SizedBox(height: 4),
             Text(
-              'Final price and final cost are calculated for each store. Lists show the Etsy price. The Etsy preset cannot be deleted.',
+              'Final price and final cost are calculated for each store. Lists show every store\'s price. The Etsy and Shopify presets cannot be deleted.',
               style: TextStyle(fontSize: 13, color: Colors.grey[400]),
             ),
             const SizedBox(height: 12),
@@ -4428,13 +4472,20 @@ class _SettingsPageState extends State<SettingsPage> {
   }
 
   Widget _buildStoreEditor(_StoreDraft store) {
-    final locked = store.id == StorePreset.etsyId || _stores.length <= 1;
+    final builtIn = store.id == StorePreset.etsyId || store.id == StorePreset.shopifyId;
+    final locked = builtIn || _stores.length <= 1;
+    final isEtsy = store.id == StorePreset.etsyId;
+    final planTitle = isEtsy ? 'Etsy Plus' : 'Monthly plan';
     return Card(
       margin: const EdgeInsets.only(bottom: 8),
       color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.5),
       child: ExpansionTile(
         title: Text(store.name.text.isEmpty ? 'Store' : store.name.text, style: const TextStyle(fontWeight: FontWeight.bold)),
-        subtitle: Text(store.id == StorePreset.etsyId ? 'Etsy preset' : 'Custom store'),
+        subtitle: Text(isEtsy
+            ? 'Etsy preset'
+            : store.id == StorePreset.shopifyId
+                ? 'Shopify preset'
+                : 'Custom store'),
         childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
         children: [
           TextFormField(
@@ -4455,23 +4506,43 @@ class _SettingsPageState extends State<SettingsPage> {
           _draftNumber(store.offsiteAdsPct, 'Offsite ads (%)'),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
-            title: const Text('Etsy Plus'),
+            title: Text(planTitle),
             subtitle: Text(store.etsyPlusEnabled
                 ? 'Per order: \$${store.toPreset().etsyPlusPerOrder.toStringAsFixed(2)}'
                 : 'Off'),
             value: store.etsyPlusEnabled,
             onChanged: (value) => setState(() => store.etsyPlusEnabled = value),
           ),
-          _draftNumber(store.etsyPlusMonthly, 'Etsy Plus monthly (\$)'),
+          _draftNumber(store.etsyPlusMonthly, isEtsy ? 'Etsy Plus monthly (\$)' : 'Monthly plan fee (\$)'),
           _draftNumber(store.dailyOrders, 'Orders per day'),
           SwitchListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Free shipping guarantee'),
-            subtitle: const Text('Bake estimated shipping into the item at or above the threshold'),
+            subtitle: const Text('Bake shipping into the item price at or above the threshold'),
             value: store.freeShippingEnabled,
             onChanged: (value) => setState(() => store.freeShippingEnabled = value),
           ),
           _draftNumber(store.freeShippingThreshold, 'Free shipping threshold (\$)'),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6.0),
+            child: TextFormField(
+              controller: store.freeShippingBakeIn,
+              decoration: const InputDecoration(
+                labelText: 'Bake-in shipping (\$, blank = category estimate)',
+                border: OutlineInputBorder(),
+              ),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              validator: (value) {
+                final text = (value ?? '').trim();
+                if (text.isEmpty) return null;
+                final number = double.tryParse(text);
+                if (number == null || !number.isFinite || number < 0) {
+                  return 'Enter a finite, non-negative number';
+                }
+                return null;
+              },
+            ),
+          ),
           _draftNumber(store.returnRatePct, 'Return allowance (%)'),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
@@ -4494,7 +4565,7 @@ class _SettingsPageState extends State<SettingsPage> {
                       WidgetsBinding.instance.addPostFrameCallback((_) => store.dispose());
                     },
               icon: const Icon(Icons.delete_outline),
-              label: Text(store.id == StorePreset.etsyId ? 'Etsy preset is required' : 'Remove store'),
+              label: Text(builtIn ? '${store.name.text.isEmpty ? 'Built-in' : store.name.text} preset is required' : 'Remove store'),
             ),
           ),
         ],
@@ -5375,10 +5446,6 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
                     fontWeight: FontWeight.bold,
                   ),
                 ),
-                subtitle: Text(
-                  'Optional. Print time is days + hours: 1 day 10 hours is 1 and 10, not 34.',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[500]),
-                ),
                 children: [
                   if (_currentSizeNames.isEmpty)
                     const Padding(
@@ -5593,7 +5660,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
                   const SizedBox(height: 12),
                   _moneyLine('Listing fee', store.listingFee),
                   _moneyLine('Payment fixed', store.paymentFixed),
-                  _moneyLine('Etsy Plus / order', store.etsyPlusPerOrder),
+                                  _moneyLine(store.storeId == StorePreset.etsyId ? 'Etsy Plus / order' : 'Plan / order', store.etsyPlusPerOrder),
                   _moneyLine('Variable fees', store.variableFees),
                   _moneyLine('Return allowance', store.returnAllowance),
                   _moneyLine(store.shippingAbsorbed ? 'Shipping baked in' : 'Shipping not included', store.absorbedShipping),
