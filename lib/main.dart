@@ -2274,7 +2274,7 @@ class _HomePageState extends State<HomePage> {
       if (price == null || price <= 0) continue;
       final cost = variation.costsByStore?[store.id];
       final profit = cost != null ? price - cost : (isPrimary ? variation.profit : 0.0);
-      entries.add('${store.name} \$${price.toStringAsFixed(0)}${profit > 0 ? ' (\$${profit.toStringAsFixed(2)})' : ''}');
+      entries.add('${store.name} \$${price.toStringAsFixed(2)}${cost != null || isPrimary ? ' (\$${profit.toStringAsFixed(2)})' : ''}');
     }
     return entries.isEmpty ? null : '$label: ${entries.join(' · ')}';
   }
@@ -4523,7 +4523,26 @@ class _SettingsPageState extends State<SettingsPage> {
             onChanged: (value) => setState(() => store.freeShippingEnabled = value),
           ),
           _draftNumber(store.freeShippingThreshold, 'Free shipping threshold (\$)'),
-          _draftNumber(store.freeShippingBakeIn, 'Bake-in shipping (\$, blank = category estimate)'),
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 6.0),
+            child: TextFormField(
+              controller: store.freeShippingBakeIn,
+              decoration: const InputDecoration(
+                labelText: 'Bake-in shipping (\$, blank = category estimate)',
+                border: OutlineInputBorder(),
+              ),
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              validator: (value) {
+                final text = (value ?? '').trim();
+                if (text.isEmpty) return null;
+                final number = double.tryParse(text);
+                if (number == null || !number.isFinite || number < 0) {
+                  return 'Enter a finite, non-negative number';
+                }
+                return null;
+              },
+            ),
+          ),
           _draftNumber(store.returnRatePct, 'Return allowance (%)'),
           const SizedBox(height: 8),
           DropdownButtonFormField<String>(
