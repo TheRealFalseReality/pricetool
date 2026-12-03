@@ -67,8 +67,8 @@ void main() {
     expect(find.text('Price overview'), findsOneWidget);
     expect(find.text('Etsy: \$1.00'), findsOneWidget);
     expect(find.text('Other: \$1.00'), findsOneWidget);
-    expect(tester.getTopLeft(find.text('Price overview')).dy,
-        lessThan(tester.getTopLeft(find.text('Product Information')).dy));
+    expect(tester.getTopLeft(find.text('Price overview')).dx,
+        lessThan(tester.getTopLeft(find.text('Product Information')).dx));
 
     await tester.tap(find.text('Small'));
     await tester.pumpAndSettle();
@@ -82,8 +82,9 @@ void main() {
     await tester.ensureVisible(find.text('Variations'));
     await tester.tap(find.text('Variations'));
     await tester.pumpAndSettle();
-    final hours = find.byWidgetPredicate(
-      (widget) => widget is TextFormField && widget.decoration?.labelText == 'Print Time (hours)',
+    final hours = find.ancestor(
+      of: find.text('Print Time (hours)'),
+      matching: find.byType(TextFormField),
     );
     await tester.ensureVisible(hours.first);
     await tester.enterText(hours.first, '0');

@@ -1362,6 +1362,72 @@ class PageContainer extends StatelessWidget {
   }
 }
 
+// Lays out cards in top-aligned mosaic columns on wide (desktop) screens and
+// falls back to a single column on narrow ones. Children keep their natural
+// heights and are distributed round-robin so reading order flows left to right.
+class MosaicGrid extends StatelessWidget {
+  final List<Widget> children;
+  final int maxColumns;
+  final double minColumnWidth;
+  final double spacing;
+
+  const MosaicGrid({
+    super.key,
+    required this.children,
+    this.maxColumns = 2,
+    this.minColumnWidth = 420,
+    this.spacing = 16,
+  });
+
+  List<Widget> _withGaps(List<Widget> items, Widget gap) => [
+        for (var i = 0; i < items.length; i++) ...[
+          if (i > 0) gap,
+          items[i],
+        ],
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    if (children.isEmpty) return const SizedBox.shrink();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth.isFinite
+            ? constraints.maxWidth
+            : minColumnWidth * maxColumns;
+        var columns = width ~/ minColumnWidth;
+        if (columns < 1) columns = 1;
+        if (columns > maxColumns) columns = maxColumns;
+        if (columns > children.length) columns = children.length;
+        if (columns == 1) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: _withGaps(children, SizedBox(height: spacing)),
+          );
+        }
+        final columnItems = List.generate(columns, (_) => <Widget>[]);
+        for (var i = 0; i < children.length; i++) {
+          columnItems[i % columns].add(children[i]);
+        }
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: _withGaps(
+            [
+              for (final items in columnItems)
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: _withGaps(items, SizedBox(height: spacing)),
+                  ),
+                ),
+            ],
+            SizedBox(width: spacing),
+          ),
+        );
+      },
+    );
+  }
+}
+
 // Product image from a URL with loading and failure fallbacks (e.g. CDN blocked or bad link).
 class ProductImage extends StatelessWidget {
   final String? url;
@@ -2767,74 +2833,54 @@ class StatisticsPage extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Row(
+                MosaicGrid(
+                  maxColumns: 3,
+                  minColumnWidth: 150,
+                  spacing: 12,
                   children: [
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.inventory_2,
-                        label: 'Products',
-                        value: '${stats['totalProducts']}',
-                        color: const Color(0xFF00BFA5),
-                      ),
+                    _StatCard(
+                      icon: Icons.inventory_2,
+                      label: 'Products',
+                      value: '${stats['totalProducts']}',
+                      color: const Color(0xFF00BFA5),
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.style,
-                        label: 'Variations',
-                        value: '${stats['totalVariations']}',
-                        color: const Color(0xFF64FFDA),
-                      ),
+                    _StatCard(
+                      icon: Icons.style,
+                      label: 'Variations',
+                      value: '${stats['totalVariations']}',
+                      color: const Color(0xFF64FFDA),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.trending_up,
-                        label: 'Profitable',
-                        value: '${stats['profitableProducts']}',
-                        color: Colors.green,
-                      ),
+                    _StatCard(
+                      icon: Icons.trending_up,
+                      label: 'Profitable',
+                      value: '${stats['profitableProducts']}',
+                      color: Colors.green,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.attach_money,
-                        label: 'Avg Price',
-                        value: '\$${stats['avgPrice'].toStringAsFixed(2)}',
-                        color: Colors.amber,
-                      ),
+                    _StatCard(
+                      icon: Icons.attach_money,
+                      label: 'Avg Price',
+                      value: '\$${stats['avgPrice'].toStringAsFixed(2)}',
+                      color: Colors.amber,
                     ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.shopping_cart,
-                        label: 'Total Sales',
-                        value: '${stats['totalSales']}',
-                        color: Colors.purple,
-                      ),
+                    _StatCard(
+                      icon: Icons.shopping_cart,
+                      label: 'Total Sales',
+                      value: '${stats['totalSales']}',
+                      color: Colors.purple,
                     ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: _StatCard(
-                        icon: Icons.paid,
-                        label: 'Revenue',
-                        value: '\$${stats['totalActualRevenue'].toStringAsFixed(2)}',
-                        color: Colors.blue,
-                      ),
+                    _StatCard(
+                      icon: Icons.paid,
+                      label: 'Revenue',
+                      value: '\$${stats['totalActualRevenue'].toStringAsFixed(2)}',
+                      color: Colors.blue,
                     ),
                   ],
                 ),
                 
                 const SizedBox(height: 24),
                 
+                MosaicGrid(children: [
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Financial Overview
                 Text(
                   'Financial Overview',
@@ -2875,6 +2921,8 @@ class StatisticsPage extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
+                ]),
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Best & Worst Products
                 Text(
                   'Product Performance',
@@ -2929,6 +2977,8 @@ class StatisticsPage extends StatelessWidget {
 
                 const SizedBox(height: 24),
 
+                ]),
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Cost Breakdown
                 Text(
                   'Global Settings',
@@ -2997,6 +3047,8 @@ class StatisticsPage extends StatelessWidget {
                 ),
                 const SizedBox(height: 24),
 
+                ]),
+                Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // Bulk Pricing Tool
                 Text(
                   'Quick Tools',
@@ -3092,6 +3144,8 @@ class StatisticsPage extends StatelessWidget {
                     ),
                   ),
                 ),
+                ]),
+                ]),
               ],
             ),
           );
@@ -4147,9 +4201,10 @@ class _SettingsPageState extends State<SettingsPage> {
           }
           return Form(
             key: _formKey,
-            child: ListView(
+            child: SingleChildScrollView(
               padding: const EdgeInsets.all(16.0),
-              children: [
+              child: Column(children: [
+                MosaicGrid(maxColumns: 3, children: [
                 // Global Settings Card
                 Card(
                   child: Padding(
@@ -4186,10 +4241,9 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 16),
                 _buildPrinterCard(),
-                const SizedBox(height: 16),
                 _buildStoreCard(),
+                ]),
                 const SizedBox(height: 16),
                 SizedBox(
                   height: 50,
@@ -4202,6 +4256,7 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 const SizedBox(height: 30),
                 
+                MosaicGrid(children: [
                 // Categories Section
                 Card(
                   child: Padding(
@@ -4263,7 +4318,6 @@ class _SettingsPageState extends State<SettingsPage> {
                   ),
                 ),
                 
-                const SizedBox(height: 30),
                 // Data Management Card
                 Card(
                   child: Padding(
@@ -4326,7 +4380,8 @@ class _SettingsPageState extends State<SettingsPage> {
                     ),
                   ),
                 ),
-              ],
+                ]),
+              ]),
             ),
           );
         },
@@ -4718,9 +4773,10 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
       ),
       body: Form(
         key: _formKey,
-        child: ListView(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(16.0),
-          children: [
+          child: Column(children: [
+            MosaicGrid(children: [
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
@@ -4757,7 +4813,6 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
@@ -4793,7 +4848,6 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
@@ -4898,7 +4952,6 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
                 ),
               ),
             ),
-            const SizedBox(height: 16),
             Card(
               child: Padding(
                 padding: const EdgeInsets.all(16.0),
@@ -4930,6 +4983,7 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
                 ),
               ),
             ),
+            ]),
             const SizedBox(height: 20),
             SizedBox(
               height: 50,
@@ -4940,7 +4994,7 @@ class _CategoryEditPageState extends State<CategoryEditPage> {
                 onPressed: _saveCategory,
               ),
             ),
-          ],
+          ]),
         ),
       ),
     );
@@ -5324,16 +5378,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
           }
           return SingleChildScrollView(
             padding: const EdgeInsets.all(16.0),
-            child: Column(
+            child: MosaicGrid(
               children: [
+                if (_breakdowns.isNotEmpty) _buildResultsCard(),
                 Column(
                   children: [
-                    if (_breakdowns.isNotEmpty) ...[
-                      _buildResultsCard(),
-                      const SizedBox(height: 16),
-                    ],
-                  ],
-                ),
                 Card(
                   child: Padding(
                     padding: const EdgeInsets.all(16.0),
@@ -5486,6 +5535,8 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
                 onPressed: _calculateAndSave,
               ),
             ),
+                  ],
+                ),
           ],
         ),
       );
