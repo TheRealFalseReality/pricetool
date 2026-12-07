@@ -872,6 +872,14 @@ class DataState {
   });
 }
 
+String encodeBackupData(DataState dataState) => JsonEncoder.withIndent('  ').convert({
+      'settings': dataState.settings.toJson(),
+      'categories': dataState.categories.map((category) => category.toJson()).toList(),
+      'products': dataState.products.map((product) => product.toJson()).toList(),
+      'printers': dataState.printers.map((printer) => printer.toJson()).toList(),
+      'storePresets': dataState.storePresets.map((preset) => preset.toJson()).toList(),
+    });
+
 class DataBloc extends Bloc<DataEvent, DataState> {
   final Box<Product> productBox;
   final Box<Settings> settingsBox;
@@ -3994,14 +4002,7 @@ class _SettingsPageState extends State<SettingsPage> {
 
   Future<void> _backupData() async {
     final dataState = context.read<DataBloc>().state;
-    final backupData = {
-      'settings': dataState.settings.toJson(),
-      'categories': dataState.categories.map((c) => c.toJson()).toList(),
-      'products': dataState.products.map((p) => p.toJson()).toList(),
-      'printers': dataState.printers.map((printer) => printer.toJson()).toList(),
-      'storePresets': dataState.storePresets.map((preset) => preset.toJson()).toList(),
-    };
-    final jsonString = jsonEncode(backupData);
+    final jsonString = encodeBackupData(dataState);
     final bytes = utf8.encode(jsonString);
     final timestamp = DateFormat('yyyy-MM-dd_HH-mm').format(DateTime.now());
     final fileName = 'etsy_pricing_backup_$timestamp.json';
@@ -5047,14 +5048,36 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
   bool _runOffsiteAds = false;
   bool _variationFieldsReady = false;
   Map<String, VariationBreakdown> _breakdowns = {};
+  Product? _savedProduct;
+  late String _savedFormSnapshot;
+  bool _confirmingExit = false;
 
-  bool get _isEditing => widget.product != null;
+  bool get _isEditing => _savedProduct != null;
+
+  String _formSnapshot() => jsonEncode([
+    _nameController.text,
+    _imageUrlController.text,
+    _listingUrlController.text,
+    _selectedCategoryId,
+    _runOffsiteAds,
+    _passThroughController.text,
+    _currentSizeNames,
+    [for (final controller in _sizeDayControllers) controller.text],
+    [for (final controller in _sizeHourControllers) controller.text],
+    [for (final controller in _sizeGramControllers) controller.text],
+  ]);
+
+  bool get _hasUnsavedChanges => _formSnapshot() != _savedFormSnapshot;
+
+  void _onFormChanged() {
+    setState(() {});
+  }
 
   /// Builds a map from size name to existing ProductVariation, for pre-filling controllers.
   /// Prefers the new-style dynamic variations; falls back to legacy S/M/L fields.
   Map<String, ProductVariation> _buildExistingVariationMap() {
-    if (widget.product == null) return {};
-    final product = widget.product!;
+    if (_savedProduct == null) return {};
+    final product = _savedProduct!;
     if (product.additionalVariations != null &&
         product.additionalVariationNames != null &&
         product.additionalVariations!.isNotEmpty) {
@@ -5131,6 +5154,13 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
             : '',
       ));
     }
+    for (final controller in [
+      ..._sizeDayControllers,
+      ..._sizeHourControllers,
+      ..._sizeGramControllers,
+    ]) {
+      controller.addListener(_onFormChanged);
+    }
 
     void disposeOld() {
       for (final controller in [...oldDays, ...oldHours, ...oldGrams]) {
@@ -5148,6 +5178,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
   @override
   void initState() {
     super.initState();
+    _savedProduct = widget.product;
     
     _nameController = TextEditingController(text: widget.product?.name ?? '');
     _imageUrlController = TextEditingController(text: widget.product?.imageUrl ?? '');
@@ -5162,6 +5193,15 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
     _selectedCategoryId = widget.product?.categoryId ?? (categories.isNotEmpty ? categories.first.id : 'default_3d_models');
     _initializeSizeControllers(_selectedCategoryId);
     _variationFieldsReady = categories.isNotEmpty;
+    _savedFormSnapshot = _formSnapshot();
+    for (final controller in [
+      _nameController,
+      _imageUrlController,
+      _listingUrlController,
+      _passThroughController,
+    ]) {
+      controller.addListener(_onFormChanged);
+    }
 
     // If editing, show existing prices immediately
     if (_isEditing) {
@@ -5254,7 +5294,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
     final legacyMedium = savedVars.length > 1 ? savedVars[1] : ProductVariation();
     final legacyLarge = savedVars.length > 2 ? savedVars[2] : ProductVariation();
     final draft = Product(
-      id: _isEditing ? widget.product!.id : const Uuid().v4(),
+      id: _savedProduct?.id ?? const Uuid().v4(),
       name: _nameController.text,
       imageUrl: _imageUrlController.text,
       listingUrl: _listingUrlController.text,
@@ -5262,11 +5302,11 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
       mediumVariation: legacyMedium,
       largeVariation: legacyLarge,
       categoryId: _selectedCategoryId,
-      totalSales: widget.product?.totalSales ?? 0,
-      totalRevenue: widget.product?.totalRevenue ?? 0,
-      smallMulticolorVariation: widget.product?.smallMulticolorVariation,
-      mediumMulticolorVariation: widget.product?.mediumMulticolorVariation,
-      largeMulticolorVariation: widget.product?.largeMulticolorVariation,
+      totalSales: _savedProduct?.totalSales ?? 0,
+      totalRevenue: _savedProduct?.totalRevenue ?? 0,
+      smallMulticolorVariation: _savedProduct?.smallMulticolorVariation,
+      mediumMulticolorVariation: _savedProduct?.mediumMulticolorVariation,
+      largeMulticolorVariation: _savedProduct?.largeMulticolorVariation,
       additionalVariations: savedVars.isNotEmpty ? savedVars : null,
       additionalVariationNames: savedNames.isNotEmpty ? savedNames : null,
       runOffsiteAds: _runOffsiteAds,
@@ -5307,21 +5347,62 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
     );
   }
 
-  void _calculateAndSave() {
-    if (!_formKey.currentState!.validate()) return;
+  bool _calculateAndSave() {
+    if (!_formKey.currentState!.validate()) return false;
     final product = _priceFromForm();
-    if (product == null) return;
-    setState(() => _breakdowns = _breakdownsFor(product));
-    if (_isEditing) {
+    if (product == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('A category is required to save a product.')),
+      );
+      return false;
+    }
+    final wasEditing = _isEditing;
+    if (wasEditing) {
       context.read<DataBloc>().add(UpdateProduct(product));
     } else {
       context.read<DataBloc>().add(AddProduct(product));
     }
+    setState(() {
+      _breakdowns = _breakdownsFor(product);
+      _savedProduct = product;
+      _savedFormSnapshot = _formSnapshot();
+    });
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Product ${_isEditing ? "Updated" : "Saved"}!'), backgroundColor: Colors.green),
+      SnackBar(content: Text('Product ${wasEditing ? "Updated" : "Saved"}!'), backgroundColor: Colors.green),
     );
+    return true;
   }
 
+  Future<void> _confirmExit() async {
+    if (_confirmingExit) return;
+    _confirmingExit = true;
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Unsaved changes'),
+        content: const Text('Save your changes before leaving?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'discard'),
+            child: const Text('Discard'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, 'save'),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    _confirmingExit = false;
+    if (!mounted) return;
+    if (choice == 'discard' || (choice == 'save' && _calculateAndSave())) {
+      Navigator.of(context).pop();
+    }
+  }
 
   void _deleteProduct() {
       showDialog(
@@ -5337,7 +5418,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
               ),
               TextButton(
                 onPressed: () {
-                  context.read<DataBloc>().add(DeleteProduct(widget.product!.id));
+                  context.read<DataBloc>().add(DeleteProduct(_savedProduct!.id));
                   Navigator.of(ctx).pop(); 
                   Navigator.of(context).pop(); 
                 },
@@ -5351,7 +5432,12 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return PopScope(
+      canPop: !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, result) {
+        if (!didPop) _confirmExit();
+      },
+      child: Scaffold(
       appBar: AppBar(
         title: Text(_isEditing ? 'Edit Product' : 'Add Product'),
         actions: [
@@ -5370,8 +5456,10 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
             WidgetsBinding.instance.addPostFrameCallback((_) {
               if (!mounted) return;
               setState(() {
+                final wasUnchanged = !_hasUnsavedChanges;
                 _selectedCategoryId = categoryId;
                 _initializeSizeControllers(categoryId, deferDispose: true);
+                if (wasUnchanged) _savedFormSnapshot = _formSnapshot();
                 _refreshBreakdown();
               });
             });
@@ -5541,6 +5629,7 @@ class _ProductDetailPageState extends State<ProductDetailPage> with TickerProvid
         ),
       );
         },
+      ),
       ),
     );
   }

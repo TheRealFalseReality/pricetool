@@ -33,6 +33,7 @@ A modern Flutter application for calculating optimal pricing for Etsy products w
 - Backup your data to JSON
 - Restore from previous backups
 - Cloud-friendly data format
+- Leaving a product with unsaved edits offers Save, Discard, or Cancel.
 
 ### 🔗 Integration Features
 - Store product images (via URL), including images hosted on sites that do not allow cross-origin fetches
